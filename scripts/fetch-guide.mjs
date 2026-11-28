@@ -113,10 +113,15 @@ const cacheUrl = new URL('../data/details-cache.json', import.meta.url);
 let cache = {};
 try { cache = JSON.parse(await fs.readFile(cacheUrl, 'utf8')); } catch (e) {}
 const ids = [...new Set([...events.values()].map(e => e.id).filter(Boolean))];
-const need = ids.filter(id => !cache[id]);
+const firstAir = {};
+for (const e of events.values()) if (e.id && !(firstAir[e.id] <= e.s)) firstAir[e.id] = e.s;
+const nowS = Date.now() / 1000;
+const need = ids.filter(id => !cache[id]).sort((a, b) => Math.max(firstAir[a], nowS - 7200) - Math.max(firstAir[b], nowS - 7200)); // soonest first
+const DETAIL_BUDGET = Date.now() + 14 * 60000; // leave the rest for the next run
 console.log(`Programs: ${ids.length} unique, ${need.length} need details.`);
-for (let i = 0; i < need.length; i += BATCH) {
-  const batch = need.slice(i, i + BATCH);
+const DB = 10;
+for (let i = 0; i < need.length && Date.now() < DETAIL_BUDGET; i += DB) {
+  const batch = need.slice(i, i + DB);
   const res = await page.evaluate(async list => Promise.all(list.map(async id => {
     for (let k = 0; k < 3; k++) {
       try { const r = await fetch(`/dlg/program?id=${encodeURIComponent(id)}`, { headers: { 'hx-request': 'true' } }); if (r.ok) return [id, await r.text()]; } catch (e) {}
@@ -125,8 +130,9 @@ for (let i = 0; i < need.length; i += BATCH) {
     return [id, null];
   })), batch);
   for (const [id, html] of res) if (html) cache[id] = parseDetails(html);
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(150);
 }
+console.log(`Details now cached for ${ids.filter(id => cache[id]).length} of ${ids.length}.`);
 await browser.close();
 
 // TVmaze fallback for episodes that still have no synopsis
@@ -149,9 +155,11 @@ async function tvmaze(title, epName) {
   return { d: decode(ep.summary), se: `S${ep.season} E${ep.number}`, src: 'TVmaze' };
 }
 let maze = 0;
+const MAZE_BUDGET = Date.now() + 5 * 60000;
 for (const ev of events.values()) {
+  if (Date.now() > MAZE_BUDGET) break;
   const c = ev.id && cache[ev.id];
-  if (!ev.ep || (c && c.d) || (c && c.tried)) continue;
+  if (!c || !ev.ep || (c && c.d) || (c && c.tried)) continue;
   const extra = await tvmaze(ev.t, ev.ep);
   cache[ev.id] = { ...(c || {}), ...(extra || {}), tried: true };
   if (extra) maze++;
