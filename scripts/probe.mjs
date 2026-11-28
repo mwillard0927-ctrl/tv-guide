@@ -1,5 +1,3 @@
-const t=Math.floor(Date.now()/1000);const UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36';
-const aids=['dfp','freep','detnews','detroitnews','mlive','wdiv','wxyz','fox2','gannett','usat','usatoday','tvweekly','tvw','tvguide','orb','zap','zap2it','tms','gn','gracenote','dish','tivo','plex','channels','hdhr','silicondust','nyt','latimes','chicagotribune','chtrib','oregonian','denverpost','abc','cbs','nbc','tvtv','ota','antenna','tablo','airtv','default','web','demo','test'];
-for(const aid of aids){const p=new URLSearchParams({lineupId:'USA-lineupId-DEFAULT',timespan:'3',headendId:'lineupId',country:'USA',timezone:'',device:'-',postalCode:'48091',isOverrideMatchingRules:'false',time:String(t),pref:'16,128',userId:'-',aid,languagecode:'en-us'});
-const r=await fetch('https://tvlistings.gracenote.com/api/grid?'+p,{headers:{'User-Agent':UA,'Referer':'https://tvlistings.gracenote.com/'}});const txt=await r.text();let s;try{s=(JSON.parse(txt).channels||[]).slice(0,8).map(x=>x.channelNo+':'+x.callSign).join(' ')}catch{s=''}if(r.status==200)console.log('AID',aid,s)}
-console.log('AID done');
+const FS='http://localhost:8191/v1';
+async function get(url){const r=await fetch(FS,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd:'request.get',url,maxTimeout:60000})});const j=await r.json();return j.solution?{status:j.solution.status,body:j.solution.response}:{status:'ERR',body:JSON.stringify(j).slice(0,300)}}
+for(const u of ['https://www.tvtv.us/api/v1/lineup/USA-OTA48091/channels','https://www.tvtv.us/api/v1/lineups?postalCode=48091&country=USA']){const x=await get(u);console.log('TVTV',u,x.status,String(x.body).replace(/<[^>]+>/g,'').slice(0,1200))}
