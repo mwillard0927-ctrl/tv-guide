@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1320">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Antenna TV Guide</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+  :root{
+    --bg:#0d1320; --panel:#151d2e; --cell:#1c2639; --cell2:#222e45; --line:#2a3650;
+    --text:#e8edf6; --muted:#8d99b0; --accent:#4da3ff; --now:#ff5a5a; --new:#2fcf7f; --live:#ff9b2f;
+    --slot:96px; /* width of 30 minutes */
+    --rowh:62px; --chw:92px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:15px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  body{display:flex;flex-direction:column;overflow:hidden}
+  header{padding:calc(env(safe-area-inset-top) + 10px) 12px 8px;background:var(--panel);border-bottom:1px solid var(--line)}
+  .top{display:flex;align-items:center;gap:8px}
+  h1{font-size:18px;margin:0;flex:1;letter-spacing:.2px}
+  h1 small{display:block;font-size:11px;color:var(--muted);font-weight:500;margin-top:2px}
+  .btn{background:var(--cell);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:7px 11px;font-size:13px;font-weight:600}
+  .btn.on{background:var(--accent);border-color:var(--accent);color:#04111f}
+  .days{display:flex;gap:6px;overflow-x:auto;margin-top:9px;scrollbar-width:none}
+  .days::-webkit-scrollbar{display:none}
+  .day{flex:0 0 auto;padding:6px 11px;border-radius:999px;background:var(--cell);border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--muted)}
+  .day.on{background:var(--text);color:var(--bg)}
+  .search{margin-top:8px;width:100%;padding:8px 11px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:14px}
+  main{flex:1;position:relative;overflow:hidden}
+  #grid{position:absolute;inset:0;overflow:auto;-webkit-overflow-scrolling:touch}
+  .gridin{position:relative}
+  .times{position:sticky;top:0;z-index:5;display:flex;height:30px;background:var(--panel);border-bottom:1px solid var(--line)}
+  .corner{position:sticky;left:0;z-index:6;flex:0 0 var(--chw);background:var(--panel);border-right:1px solid var(--line)}
+  .tick{flex:0 0 var(--slot);font-size:12px;color:var(--muted);padding:8px 6px;border-left:1px solid var(--line)}
+  .row{display:flex;height:var(--rowh);border-bottom:1px solid var(--line)}
+  .ch{position:sticky;left:0;z-index:4;flex:0 0 var(--chw);background:var(--panel);border-right:1px solid var(--line);padding:9px 8px;display:flex;flex-direction:column;justify-content:center}
+  .ch b{font-size:15px}
+  .ch span{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ch .fav{color:#ffd34d}
+  .lane{position:relative;flex:0 0 auto}
+  .prog{position:absolute;top:3px;bottom:3px;background:var(--cell);border-radius:8px;padding:6px 8px;overflow:hidden;border:1px solid transparent;cursor:pointer}
+  .prog:nth-child(even){background:var(--cell2)}
+  .prog.airing{border-color:var(--accent)}
+  .prog .t{font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .prog .s{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+  .tag{display:inline-block;font-size:9.5px;font-weight:800;padding:1px 4px;border-radius:4px;margin-right:4px;vertical-align:1px}
+  .tag.n{background:var(--new);color:#04210f} .tag.l{background:var(--live);color:#2a1300}
+  .nowline{position:absolute;top:0;width:2px;background:var(--now);z-index:3;pointer-events:none}
+  .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;color:var(--muted)}
+  /* Now list */
+  #list{position:absolute;inset:0;overflow:auto;display:none;padding-bottom:30px}
+  .li{display:flex;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+  .li .ch2{flex:0 0 64px}
+  .li .ch2 b{display:block;font-size:16px}.li .ch2 span{font-size:11px;color:var(--muted)}
+  .li .cur{flex:1;min-width:0}
+  .li .cur .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bar{height:4px;background:var(--line);border-radius:3px;margin:5px 0 4px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--accent)}
+  .li .nx{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* Sheet */
+  #sheetbg{position:fixed;inset:0;background:#0009;display:none;z-index:20}
+  #sheet{position:fixed;left:0;right:0;bottom:0;z-index:21;background:var(--panel);border-radius:18px 18px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 20px);transform:translateY(105%);transition:transform .22s;max-height:75vh;overflow:auto}
+  #sheet.open{transform:none}
+  #sheet h2{margin:2px 0 4px;font-size:20px}
+  #sheet .meta{color:var(--muted);font-size:13px;margin-bottom:10px}
+  #sheet p{margin:0 0 10px;line-height:1.45}
+  .grab{width:40px;height:5px;background:var(--line);border-radius:3px;margin:0 auto 12px}
+  footer{font-size:11px;color:var(--muted);text-align:center;padding:5px 0 calc(env(safe-area-inset-bottom) + 5px);background:var(--panel);border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>📡 Antenna Guide<small id="sub">Warren, MI · over-the-air</small></h1>
+    <button class="btn" id="favBtn" title="Show favorites only">★</button>
+    <button class="btn" id="viewBtn">On Now</button>
+    <button class="btn" id="nowBtn">Now</button>
+  </div>
+  <div class="days" id="days"></div>
+  <input class="search" id="q" type="search" placeholder="Search shows or channels…">
+</header>
+<main>
+  <div id="grid"></div>
+  <div id="list"></div>
+</main>
+<footer id="foot">Loading…</footer>
+<div id="sheetbg"></div>
+<div id="sheet"></div>
+
+<script>
+const SLOT = 96, PXMIN = SLOT / 30, CHW = 92;
+const TZ = 'America/Detroit';
+const $ = s => document.querySelector(s);
+let CHANNELS = [], INDEX = null, dayCache = {}, curDay = null, view = 'grid', favOnly = false, query = '';
+let favs = new Set();
+try { favs = new Set(JSON.parse(localStorage.getItem('tvfavs') || '[]')); } catch (e) {}
+const saveFavs = () => { try { localStorage.setItem('tvfavs', JSON.stringify([...favs])); } catch (e) {} };
+try { view = localStorage.getItem('tvview') || 'grid'; } catch (e) {}
+
+const fmtT = (sec, opts = {}) => new Date(sec * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: TZ, ...opts });
+const localDay = ms => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// Seconds at local midnight of a YYYY-MM-DD day in Detroit time.
+function dayStart(day) {
+  const [y, m, d] = day.split('-').map(Number);
+  let guess = Date.UTC(y, m - 1, d, 5); // EST offset first guess
+  for (let i = 0; i < 3; i++) {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour12: false, hour: '2-digit', minute: '2-digit', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(guess));
+    const get = t => +parts.find(p => p.type === t).value;
+    const asUTC = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'));
+    guess += Date.UTC(y, m - 1, d) - asUTC;
+  }
+  return guess / 1000;
+}
+
+async function getJSON(url) {
+  const r = await fetch(url + (url.includes('?') ? '&' : '?') + 'v=' + Math.floor(Date.now() / 600000), { cache: 'no-store' });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+async function loadDay(day) {
+  if (!dayCache[day]) { try { dayCache[day] = await getJSON(`data/${day}.json`); } catch (e) { dayCache[day] = {}; } }
+  return dayCache[day];
+}
+
+function visibleChannels() {
+  const q = query.toLowerCase();
+  return CHANNELS.filter(c => !favOnly || favs.has(c.num)).filter(c => {
+    if (!q) return true;
+    if ((c.num + ' ' + c.name + ' ' + (c.net || '')).toLowerCase().includes(q)) return true;
+    const list = (dayCache[curDay] || {})[c.num] || [];
+    return list.some(p => (p.t + ' ' + (p.ep || '')).toLowerCase().includes(q));
+  });
+}
+
+function renderDays() {
+  const today = localDay(Date.now());
+  const days = (INDEX?.days || []).filter(d => d >= today);
+  if (!days.length) days.push(today);
+  if (!curDay || !days.includes(curDay)) curDay = days[0];
+  $('#days').innerHTML = days.map(d => {
+    const dt = new Date(dayStart(d) * 1000 + 43200000);
+    const label = d === today ? 'Today' : dt.toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', timeZone: TZ });
+    return `<button class="day ${d === curDay ? 'on' : ''}" data-d="${d}">${label}</button>`;
+  }).join('');
+}
+
+async function renderGrid(scrollToNow) {
+  const data = await loadDay(curDay);
+  const start = dayStart(curDay), end = start + 86400;
+  const width = 48 * SLOT;
+  const chans = visibleChannels();
+  const nowS = Date.now() / 1000;
+  let html = `<div class="gridin" style="width:${width + CHW}px"><div class="times"><div class="corner"></div>`;
+  for (let i = 0; i < 48; i++) html += `<div class="tick">${fmtT(start + i * 1800)}</div>`;
+  html += `</div>`;
+  if (!chans.length) html += `<div class="empty">${favOnly ? 'No favorites yet — tap a channel number to star it.' : 'Nothing matches.'}</div>`;
+  for (const c of chans) {
+    const list = (data[c.num] || []).filter(p => p.e > start && p.s < end);
+    html += `<div class="row"><div class="ch" data-fav="${c.num}"><b>${favs.has(c.num) ? '<span class="fav">★</span> ' : ''}${c.num}</b><span>${esc(c.net || c.name)}</span></div><div class="lane" style="width:${width}px">`;
+    if (!list.length) html += `<div class="prog" style="left:2px;width:${width - 4}px;opacity:.45"><div class="t">No listings</div></div>`;
+    list.forEach((p, i) => {
+      const s = Math.max(p.s, start), e = Math.min(p.e, end);
+      const left = (s - start) / 60 * PXMIN, w = Math.max((e - s) / 60 * PXMIN - 3, 8);
+      const airing = nowS >= p.s && nowS < p.e;
+      const hit = query && (p.t + ' ' + (p.ep || '')).toLowerCase().includes(query.toLowerCase());
+      html += `<div class="prog ${airing ? 'airing' : ''}" style="left:${left + 1}px;width:${w}px;${hit ? 'background:#3a4f22' : ''}" data-c="${c.num}" data-i="${i}">
+        <div class="t">${p.n ? '<span class="tag n">NEW</span>' : ''}${p.live ? '<span class="tag l">LIVE</span>' : ''}${esc(p.t)}</div>
+        <div class="s">${fmtT(p.s)}${p.ep ? ' · ' + esc(p.ep) : ''}</div></div>`;
+    });
+    html += `</div></div>`;
+  }
+  if (nowS >= start && nowS < end) {
+    const x = CHW + (nowS - start) / 60 * PXMIN;
+    html += `<div class="nowline" style="left:${x}px;height:${30 + chans.length * 62}px"></div>`;
+  }
+  html += `</div>`;
+  const g = $('#grid');
+  const sl = g.scrollLeft, st = g.scrollTop;
+  g.innerHTML = html;
+  g.scrollLeft = sl; g.scrollTop = st;
+  g._data = data; g._start = start;
+  if (scrollToNow) {
+    const ref = (nowS >= start && nowS < end) ? nowS : start + 18 * 3600; // default to 6 PM on other days
+    g.scrollLeft = Math.max(0, (ref - start) / 60 * PXMIN - 40);
+  }
+}
+
+async function renderList() {
+  const nowS = Date.now() / 1000;
+  const today = localDay(Date.now()), tomorrow = localDay(Date.now() + 86400000);
+  const [a, b] = await Promise.all([loadDay(today), loadDay(tomorrow)]);
+  const chans = visibleChannels();
+  $('#list').innerHTML = chans.map(c => {
+    const list = [...(a[c.num] || []), ...(b[c.num] || [])];
+    const i = list.findIndex(p => nowS >= p.s && nowS < p.e);
+    const cur = list[i], nx = i >= 0 ? list[i + 1] : list.find(p => p.s > nowS);
+    const pct = cur ? Math.round((nowS - cur.s) / (cur.e - cur.s) * 100) : 0;
+    return `<div class="li" data-c="${c.num}" data-s="${cur ? cur.s : ''}">
+      <div class="ch2" data-fav="${c.num}"><b>${favs.has(c.num) ? '<span style="color:#ffd34d">★</span> ' : ''}${c.num}</b><span>${esc(c.net || c.name)}</span></div>
+      <div class="cur"><div class="t">${cur ? (cur.n ? '<span class="tag n">NEW</span>' : '') + esc(cur.t) : '<span style="color:var(--muted)">No listing</span>'}</div>
+      ${cur ? `<div class="bar"><i style="width:${pct}%"></i></div><div class="nx">${fmtT(cur.s)}–${fmtT(cur.e)} · ${Math.round((cur.e - nowS) / 60)} min left</div>` : ''}
+      ${nx ? `<div class="nx">Next ${fmtT(nx.s)}: ${esc(nx.t)}</div>` : ''}</div></div>`;
+  }).join('') || `<div class="empty" style="position:static;padding:40px">${favOnly ? 'No favorites yet — tap a channel number to star it.' : 'Nothing matches.'}</div>`;
+}
+
+function render(scroll) {
+  $('#grid').style.display = view === 'grid' ? 'block' : 'none';
+  $('#list').style.display = view === 'list' ? 'block' : 'none';
+  $('#days').style.display = view === 'grid' ? 'flex' : 'none';
+  $('#viewBtn').textContent = view === 'grid' ? 'On Now' : 'Grid';
+  $('#favBtn').classList.toggle('on', favOnly);
+  return view === 'grid' ? renderGrid(scroll) : renderList();
+}
+
+function openSheet(c, p) {
+  const ch = CHANNELS.find(x => x.num === c);
+  const dur = Math.round((p.e - p.s) / 60);
+  const day = new Date(p.s * 1000).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: TZ });
+  $('#sheet').innerHTML = `<div class="grab"></div>
+    <div class="meta">${c} · ${esc(ch?.net || ch?.name || '')}</div>
+    <h2>${p.n ? '<span class="tag n">NEW</span>' : ''}${p.live ? '<span class="tag l">LIVE</span>' : ''}${esc(p.t)}</h2>
+    ${p.ep ? `<div style="font-weight:600;margin-bottom:4px">${esc(p.ep)}</div>` : ''}
+    <div class="meta">${day} · ${fmtT(p.s)}–${fmtT(p.e)} (${dur} min)${p.se ? ' · ' + p.se : ''}${p.y ? ' · ' + p.y : ''}${p.r ? ' · ' + esc(p.r) : ''}</div>
+    ${p.d ? `<p>${esc(p.d)}</p>` : '<p style="color:var(--muted)">No description.</p>'}
+    ${p.g ? `<div class="meta">${p.g.map(esc).join(' · ')}</div>` : ''}`;
+  $('#sheetbg').style.display = 'block';
+  requestAnimationFrame(() => $('#sheet').classList.add('open'));
+}
+function closeSheet() { $('#sheet').classList.remove('open'); setTimeout(() => $('#sheetbg').style.display = 'none', 200); }
+
+document.addEventListener('click', async e => {
+  const fav = e.target.closest('[data-fav]');
+  if (fav) { const n = fav.dataset.fav; favs.has(n) ? favs.delete(n) : favs.add(n); saveFavs(); return render(false); }
+  const d = e.target.closest('.day');
+  if (d) { curDay = d.dataset.d; renderDays(); return renderGrid(true); }
+  const p = e.target.closest('.prog[data-c]');
+  if (p) { const list = ($('#grid')._data || {})[p.dataset.c] || []; const start = $('#grid')._start; const vis = list.filter(x => x.e > start && x.s < start + 86400); return vis[p.dataset.i] && openSheet(p.dataset.c, vis[p.dataset.i]); }
+  const li = e.target.closest('.li[data-c]');
+  if (li && li.dataset.s) {
+    const s = +li.dataset.s; const day = localDay(s * 1000);
+    const it = ((dayCache[day] || {})[li.dataset.c] || []).find(x => x.s === s);
+    if (it) openSheet(li.dataset.c, it);
+  }
+});
+$('#sheetbg').onclick = closeSheet;
+$('#viewBtn').onclick = () => { view = view === 'grid' ? 'list' : 'grid'; try { localStorage.setItem('tvview', view); } catch (e) {} render(true); };
+$('#nowBtn').onclick = () => { curDay = localDay(Date.now()); renderDays(); if (view !== 'grid') { view = 'grid'; } render(true); };
+$('#favBtn').onclick = () => { favOnly = !favOnly; render(false); };
+let qt; $('#q').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { query = e.target.value.trim(); render(false); }, 200); };
+
+(async () => {
+  try { CHANNELS = await getJSON('channels.json'); } catch (e) { CHANNELS = []; }
+  try { INDEX = await getJSON('data/index.json'); } catch (e) { INDEX = null; }
+  renderDays();
+  await render(true);
+  if (INDEX?.updated) {
+    const ago = Math.round((Date.now() / 1000 - INDEX.updated) / 3600);
+    $('#foot').textContent = `Listings updated ${new Date(INDEX.updated * 1000).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: TZ })}${ago > 12 ? ' — may be out of date' : ''} · tap a channel # to ★ it`;
+  } else {
+    $('#foot').textContent = 'No listings yet — the first update runs automatically within a few minutes.';
+  }
+  setInterval(() => render(false), 60000);
+})();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
