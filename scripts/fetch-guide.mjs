@@ -53,6 +53,7 @@ const end = start + DAYS * 86400;
 for (let t = start; t < end; t += BLOCK_HOURS * 3600) {
   const chans = await getBlock(t);
   for (const ch of chans) {
+    globalThis.__sample ||= ch;
     const num = norm(ch.channelNo);
     seenChannels.add(num);
     if (!wanted.has(num)) continue;
@@ -82,6 +83,8 @@ for (let t = start; t < end; t += BLOCK_HOURS * 3600) {
 
 if (events.size === 0) {
   console.error('No listings returned — keeping the previous data.');
+  console.error('Channel numbers seen:', [...seenChannels].slice(0, 80).join(', '));
+  if (globalThis.__sample) console.error('Sample channel:', JSON.stringify(globalThis.__sample).slice(0, 1500));
   process.exit(1);
 }
 
