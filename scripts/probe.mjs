@@ -8,5 +8,5 @@ for(let i=0;i<30;i++){if(await p.locator('.gridAiring').count())break;await p.wa
 reqs.length=0;
 await p.locator('.gridAiring').nth(3).click({force:true});await p.waitForTimeout(4000);
 console.log('PW reqs '+reqs.join(' | '));
-for(const u of reqs.filter(u=>!u.includes('/partial/source'))){const t=await p.evaluate(async u=>{const r=await fetch(u,{headers:{'hx-request':'true'}});return r.status+' '+(await r.text())},u);console.log('PW body',u,t.replace(/\s+/g,' ').replace(/<svg[\s\S]*?<\/svg>/g,'').slice(0,3000))}
+const dlg=await p.evaluate(()=>{const d=document.querySelector('dialog[open]')||document.querySelector('[role=dialog]');return d?d.outerHTML:'none'});console.log('PW dlg '+dlg.replace(/\s+/g,' ').replace(/<svg[\s\S]*?<\/svg>/g,'').slice(0,4000));
 await b.close();
