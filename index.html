@@ -186,8 +186,8 @@ async function renderGrid(scrollToNow) {
   g.scrollLeft = sl; g.scrollTop = st;
   g._data = data; g._start = start;
   if (scrollToNow) {
-    const ref = (nowS >= start && nowS < end) ? nowS : start + 18 * 3600; // default to 6 PM on other days
-    g.scrollLeft = Math.max(0, (ref - start) / 60 * PXMIN - 40);
+    const ref = (nowS >= start && nowS < end) ? nowS - (nowS - start) % 1800 : start + 18 * 3600; // current half hour, or 6 PM on other days
+    g.scrollLeft = Math.max(0, (ref - start) / 60 * PXMIN);
   }
 }
 
