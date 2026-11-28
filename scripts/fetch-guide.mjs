@@ -116,55 +116,59 @@ const ids = [...new Set([...events.values()].map(e => e.id).filter(Boolean))];
 const firstAir = {};
 for (const e of events.values()) if (e.id && !(firstAir[e.id] <= e.s)) firstAir[e.id] = e.s;
 const nowS = Date.now() / 1000;
-const need = ids.filter(id => !cache[id]).sort((a, b) => Math.max(firstAir[a], nowS - 7200) - Math.max(firstAir[b], nowS - 7200)); // soonest first
-const DETAIL_BUDGET = Date.now() + 14 * 60000; // leave the rest for the next run
-console.log(`Programs: ${ids.length} unique, ${need.length} need details.`);
-const DB = 10;
+const soon = id => Math.max(firstAir[id], nowS - 7200);
+const evById = {};
+for (const e of events.values()) if (e.id && !evById[e.id]) evById[e.id] = e;
+
+// 1) TVmaze: fast, free episode synopses (one request per show)
+const showCache = {};
+async function tvmazeShow(title) {
+  const key = title.toLowerCase();
+  if (key in showCache) return showCache[key];
+  showCache[key] = null;
+  for (let k = 0; k < 3; k++) {
+    try {
+      const r = await fetch(`https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(title)}&embed=episodes`);
+      if (r.status === 429) { await new Promise(r => setTimeout(r, 3000)); continue; }
+      if (r.ok) { const j = await r.json(); showCache[key] = (j._embedded?.episodes || []).map(e => ({ n: (e.name || '').toLowerCase().replace(/[^a-z0-9]/g, ''), s: e.season, e: e.number, d: e.summary })); }
+      break;
+    } catch (e) {}
+  }
+  await new Promise(r => setTimeout(r, 450));
+  return showCache[key];
+}
+const MAZE_BUDGET = Date.now() + 8 * 60000;
+let maze = 0;
+const mazeNeed = ids.filter(id => evById[id].ep && !(cache[id] && (cache[id].d || cache[id].mz))).sort((a, b) => soon(a) - soon(b));
+for (const id of mazeNeed) {
+  if (Date.now() > MAZE_BUDGET) break;
+  const ev = evById[id];
+  const eps = await tvmazeShow(ev.t);
+  const want = ev.ep.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const hit = eps && eps.find(e => e.n === want && e.d);
+  cache[id] = { ...(cache[id] || {}), mz: 1, ...(hit ? { d: decode(hit.d), se: `S${hit.s} E${hit.e}`, src: 'TVmaze' } : {}) };
+  if (hit) maze++;
+}
+console.log(`TVmaze: checked ${Object.keys(showCache).length} shows, filled ${maze} episode synopses.`);
+
+// 2) tvtv program details for anything still without a synopsis (movies, specials, news...)
+const need = ids.filter(id => !(cache[id] && (cache[id].d || cache[id].tv))).sort((a, b) => soon(a) - soon(b));
+console.log(`Programs: ${ids.length} unique, ${need.length} still need details.`);
+const DETAIL_BUDGET = Date.now() + 12 * 60000; // the rest waits for the next run
+const DB = 12;
 for (let i = 0; i < need.length && Date.now() < DETAIL_BUDGET; i += DB) {
   const batch = need.slice(i, i + DB);
   const res = await page.evaluate(async list => Promise.all(list.map(async id => {
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < 2; k++) {
       try { const r = await fetch(`/dlg/program?id=${encodeURIComponent(id)}`, { headers: { 'hx-request': 'true' } }); if (r.ok) return [id, await r.text()]; } catch (e) {}
-      await new Promise(r => setTimeout(r, 1500));
+      await new Promise(r => setTimeout(r, 1000));
     }
     return [id, null];
   })), batch);
-  for (const [id, html] of res) if (html) cache[id] = parseDetails(html);
-  await page.waitForTimeout(150);
+  for (const [id, html] of res) if (html) { const old = cache[id] || {}; const det = parseDetails(html); cache[id] = { ...det, ...old, d: old.d || det.d, tv: 1 }; }
 }
-console.log(`Details now cached for ${ids.filter(id => cache[id]).length} of ${ids.length}.`);
+console.log(`Synopses now cached for ${ids.filter(id => cache[id] && cache[id].d).length} of ${ids.length} programs.`);
 await browser.close();
-
-// TVmaze fallback for episodes that still have no synopsis
-const showCache = {};
-async function tvmaze(title, epName) {
-  const key = title.toLowerCase();
-  if (!(key in showCache)) {
-    showCache[key] = null;
-    try {
-      const r = await fetch(`https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(title)}&embed=episodes`);
-      if (r.ok) showCache[key] = (await r.json())._embedded?.episodes || [];
-    } catch (e) {}
-    await new Promise(r => setTimeout(r, 600));
-  }
-  const eps = showCache[key];
-  if (!eps) return null;
-  const n = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const ep = eps.find(e => n(e.name || '') === n(epName));
-  if (!ep || !ep.summary) return null;
-  return { d: decode(ep.summary), se: `S${ep.season} E${ep.number}`, src: 'TVmaze' };
-}
-let maze = 0;
-const MAZE_BUDGET = Date.now() + 5 * 60000;
-for (const ev of events.values()) {
-  if (Date.now() > MAZE_BUDGET) break;
-  const c = ev.id && cache[ev.id];
-  if (!c || !ev.ep || (c && c.d) || (c && c.tried)) continue;
-  const extra = await tvmaze(ev.t, ev.ep);
-  cache[ev.id] = { ...(c || {}), ...(extra || {}), tried: true };
-  if (extra) maze++;
-}
-console.log(`TVmaze filled ${maze} episode synopses.`);
 
 // Prune cache to programs still in the guide and save it
 const keep = {}; for (const id of ids) if (cache[id]) keep[id] = cache[id];
