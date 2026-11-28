@@ -1,9 +1,13 @@
-const FS='http://localhost:8191/v1';
-let j;for(let k=0;k<4;k++){const r=await fetch(FS,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd:'request.get',url:'https://www.tvtv.us/mi/warren/luUSA-OTA48091',maxTimeout:120000})});j=await r.json();if(j.solution)break;console.log('PG retry',j.message)}
-const sol=j.solution;console.log('PG',sol.status,sol.url);
-const html=sol.response;console.log('PG len',html.length);
-const st=[...html.matchAll(/data-id="(\d+)" data-ch="([\d.]+)"/g)].map(m=>m[2]+'='+m[1]);console.log('PG stations',st.length,st.join(' '));
-const cookie=sol.cookies.map(c=>c.name+'='+c.value).join('; ');
-const sid='19600';
+import { chromium } from 'playwright';
+const b=await chromium.launch({headless:false,args:['--disable-blink-features=AutomationControlled']});
+const ctx=await b.newContext({viewport:{width:1280,height:900},locale:'en-US',timezoneId:'America/Detroit'});
+const p=await ctx.newPage();
+await p.goto('https://www.tvtv.us/mi/warren/luUSA-OTA48091',{waitUntil:'domcontentloaded',timeout:90000});
+for(let i=0;i<30;i++){if(await p.locator('#lineup').count())break;await p.waitForTimeout(2000)}
+console.log('PW title',await p.title());
+const reqs=[];p.on('request',r=>{if(r.url().includes('partial'))reqs.push(r.url())});
+await p.waitForTimeout(6000);console.log('PW partial reqs',reqs.slice(0,10));
 const day=new Date();day.setUTCHours(0,0,0,0);
-if(sid){const u=`https://www.tvtv.us/partial/source/${day.toISOString()}/${sid}`;for(const uu of [u,`https://www.tvtv.us/partial/source/${day.toISOString().slice(0,10)}/${sid}`,`https://www.tvtv.us/partial/source/${Math.floor(day/1000)}/${sid}`]){const x=await fetch(uu,{headers:{'User-Agent':sol.userAgent,'Cookie':cookie,'hx-request':'true'}});const b=await x.text();console.log('PS',uu,x.status,b.length,b.replace(/\s+/g,' ').slice(0,5000))}}
+const out=await p.evaluate(async(d)=>{const res=[];for(const u of [`/partial/source/${d}/19600`]){const r=await fetch(u,{headers:{'hx-request':'true'}});res.push([u,r.status,(await r.text()).slice(0,6000)])}return res},day.toISOString());
+for(const o of out)console.log('PW',o[0],o[1],o[2].replace(/\s+/g,' '));
+await b.close();
