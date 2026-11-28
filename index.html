@@ -227,8 +227,12 @@ function openSheet(c, p) {
     <h2>${p.n ? '<span class="tag n">NEW</span>' : ''}${p.live ? '<span class="tag l">LIVE</span>' : ''}${esc(p.t)}</h2>
     ${p.ep ? `<div style="font-weight:600;margin-bottom:4px">${esc(p.ep)}</div>` : ''}
     <div class="meta">${day} · ${fmtT(p.s)}–${fmtT(p.e)} (${dur} min)${p.se ? ' · ' + p.se : ''}${p.y ? ' · ' + p.y : ''}${p.r ? ' · ' + esc(p.r) : ''}</div>
-    ${p.d ? `<p>${esc(p.d)}</p>` : '<p style="color:var(--muted)">No description.</p>'}
-    ${p.g ? `<div class="meta">${p.g.map(esc).join(' · ')}</div>` : ''}`;
+    ${p.info ? `<div class="meta">${esc(p.info)}</div>` : ''}
+    ${p.d ? `<p>${esc(p.d)}</p>` : '<p style="color:var(--muted)">No description available.</p>'}
+    ${p.cast ? `<div class="meta"><b>Cast:</b> ${esc(p.cast)}</div>` : ''}
+    ${p.dir ? `<div class="meta"><b>Director:</b> ${esc(p.dir)}</div>` : ''}
+    ${p.g ? `<div class="meta">${p.g.map(esc).join(' · ')}</div>` : ''}
+    ${p.src ? `<div class="meta" style="font-size:11px">Synopsis from ${esc(p.src)}</div>` : ''}`;
   $('#sheetbg').style.display = 'block';
   requestAnimationFrame(() => $('#sheet').classList.add('open'));
 }

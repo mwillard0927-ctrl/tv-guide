@@ -35,12 +35,32 @@ export function parse(html) {
       s: time / 1000, e: time / 1000 + run * 60, t: title || 'TBA',
       ep: sub ? decode(sub[1]) || undefined : undefined,
       n: q.includes('New') || undefined, live: q.includes('Live') || undefined,
-      g: type ? [TYPES[type]] : undefined
+      g: type ? [TYPES[type]] : undefined, id: get('id')
     });
   }
   return out;
 }
 
+export function parseDetails(html) {
+  const main = html.split('id="cast-panel"')[0];
+  const mainPanel = main.includes('id="main-panel"') ? main.slice(main.indexOf('id="main-panel"')) : main;
+  const plain = [...mainPanel.matchAll(/<p>([\s\S]*?)<\/p>/g)].map(m => decode(m[1])).filter(Boolean);
+  const h2 = [...mainPanel.matchAll(/<h2>([\s\S]*?)<\/h2>/g)].map(m => decode(m[1])).filter(Boolean);
+  const genres = [...(mainPanel.match(/<p class="[^"]*">((?:\s*<span>[^<]*<\/span>\s*)+)<\/p>/) || [, ''])[1].matchAll(/<span>([^<]*)<\/span>/g)].map(m => decode(m[1])).filter(Boolean);
+  let d, dir, cast;
+  const rest = [];
+  for (const p of plain) {
+    if (/^Director/i.test(p)) dir = p.replace(/^Directors?:\s*/i, '');
+    else rest.push(p);
+  }
+  if (rest.length) { const last = rest[rest.length - 1]; if (last.length > 25 && !/^[^.]*\([^)]*\)(, [^.]*\([^)]*\))*$/.test(last)) d = rest.pop(); }
+  if (rest.length) cast = rest[0].slice(0, 200);
+  const out = { d, info: h2.join(' · ') || undefined, cast, dir, genres: genres.length ? genres : undefined };
+  for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+  return out;
+}
+
+if (process.argv[2] === '--details') { console.log(parseDetails(await fs.readFile(process.argv[3], 'utf8'))); process.exit(0); }
 if (process.argv[2] === '--test') { console.log(parse(await fs.readFile(process.argv[3], 'utf8'))); process.exit(0); }
 
 const browser = await chromium.launch({ headless: false, args: ['--disable-blink-features=AutomationControlled'] });
@@ -88,14 +108,73 @@ for (let i = 0; i < jobs.length; i += BATCH) {
   }
   await page.waitForTimeout(400);
 }
+// ---- Program details (synopsis, cast, etc.), cached between runs ----
+const cacheUrl = new URL('../data/details-cache.json', import.meta.url);
+let cache = {};
+try { cache = JSON.parse(await fs.readFile(cacheUrl, 'utf8')); } catch (e) {}
+const ids = [...new Set([...events.values()].map(e => e.id).filter(Boolean))];
+const need = ids.filter(id => !cache[id]);
+console.log(`Programs: ${ids.length} unique, ${need.length} need details.`);
+for (let i = 0; i < need.length; i += BATCH) {
+  const batch = need.slice(i, i + BATCH);
+  const res = await page.evaluate(async list => Promise.all(list.map(async id => {
+    for (let k = 0; k < 3; k++) {
+      try { const r = await fetch(`/dlg/program?id=${encodeURIComponent(id)}`, { headers: { 'hx-request': 'true' } }); if (r.ok) return [id, await r.text()]; } catch (e) {}
+      await new Promise(r => setTimeout(r, 1500));
+    }
+    return [id, null];
+  })), batch);
+  for (const [id, html] of res) if (html) cache[id] = parseDetails(html);
+  await page.waitForTimeout(300);
+}
 await browser.close();
+
+// TVmaze fallback for episodes that still have no synopsis
+const showCache = {};
+async function tvmaze(title, epName) {
+  const key = title.toLowerCase();
+  if (!(key in showCache)) {
+    showCache[key] = null;
+    try {
+      const r = await fetch(`https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(title)}&embed=episodes`);
+      if (r.ok) showCache[key] = (await r.json())._embedded?.episodes || [];
+    } catch (e) {}
+    await new Promise(r => setTimeout(r, 600));
+  }
+  const eps = showCache[key];
+  if (!eps) return null;
+  const n = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const ep = eps.find(e => n(e.name || '') === n(epName));
+  if (!ep || !ep.summary) return null;
+  return { d: decode(ep.summary), se: `S${ep.season} E${ep.number}`, src: 'TVmaze' };
+}
+let maze = 0;
+for (const ev of events.values()) {
+  const c = ev.id && cache[ev.id];
+  if (!ev.ep || (c && c.d) || (c && c.tried)) continue;
+  const extra = await tvmaze(ev.t, ev.ep);
+  cache[ev.id] = { ...(c || {}), ...(extra || {}), tried: true };
+  if (extra) maze++;
+}
+console.log(`TVmaze filled ${maze} episode synopses.`);
+
+// Prune cache to programs still in the guide and save it
+const keep = {}; for (const id of ids) if (cache[id]) keep[id] = cache[id];
+await fs.mkdir(new URL('../data/', import.meta.url), { recursive: true });
+await fs.writeFile(cacheUrl, JSON.stringify(keep));
+for (const ev of events.values()) {
+  const c = ev.id && keep[ev.id];
+  if (c) for (const k of ['d', 'info', 'se', 'cast', 'dir', 'src']) if (c[k]) ev[k] = c[k];
+  if (c && c.genres && c.genres.length) ev.g = [...new Set([...(ev.g || []), ...c.genres])].slice(0, 4);
+  delete ev.id;
+}
 console.log(`Fetched ${ok} station-days (${bad} failed), ${events.size} listings.`);
 if (events.size === 0) { console.error('No listings returned — keeping the previous data.'); process.exit(1); }
 
 const byDay = {};
 for (const ev of events.values()) {
   const day = localDay(ev.s * 1000);
-  const num = ev.num; delete ev.num;
+  const num = ev.num; delete ev.num; delete ev.id;
   ((byDay[day] ||= {})[num] ||= []).push(ev);
 }
 const dataDir = new URL('../data/', import.meta.url);
