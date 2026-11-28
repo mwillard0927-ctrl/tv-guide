@@ -1,92 +1,96 @@
-// Pulls 7 days of over-the-air listings for ZIP 48091 (Warren, MI) from the
-// Gracenote TV grid and writes one JSON file per day into /data.
-// Runs on a schedule from .github/workflows/update-guide.yml (Node 20+).
+// Pulls ~7 days of over-the-air listings for Warren, MI (tvtv.us lineup
+// USA-OTA48091) and writes one JSON file per local day into /data.
+// tvtv.us sits behind Cloudflare, so a real Chromium (Playwright, under xvfb)
+// loads the site and makes the schedule requests from inside the page.
+// Runs on a schedule from .github/workflows/update-guide.yml.
 import fs from 'node:fs/promises';
+import { chromium } from 'playwright';
 
-const ZIP = process.env.GUIDE_ZIP || '48091';
-const DAYS = 7;
-const BLOCK_HOURS = 3;
+const LINEUP = process.env.GUIDE_LINEUP || 'USA-OTA48091';
+const PAGE = `https://www.tvtv.us/mi/warren/lu${LINEUP}`;
 const TZ = 'America/Detroit';
-const AIDS = ['orbebb', 'gapzap', 'cha'];
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+const DAYS = 8; // UTC days fetched; covers 7 full local days
 
 const channels = JSON.parse(await fs.readFile(new URL('../channels.json', import.meta.url)));
 const wanted = new Set(channels.map(c => c.num));
-const norm = n => String(n || '').trim().replace(/[.\s]/g, '-');
-
 const localDay = ms => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
+const decode = s => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+const TYPES = { M: 'Movie', S: 'Sports', N: 'News' };
 
-function gridUrl(time, aid) {
-  const p = new URLSearchParams({
-    lineupId: process.env.GUIDE_LINEUP || "USA-lineupId-DEFAULT", timespan: String(BLOCK_HOURS), headendId: 'lineupId',
-    country: 'USA', timezone: '', device: '-', postalCode: ZIP, isOverrideMatchingRules: 'false',
-    time: String(time), pref: '16,128', userId: '-', aid, languagecode: 'en-us'
-  });
-  return `https://tvlistings.gracenote.com/api/grid?${p}`;
-}
-
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-let aid = AIDS[0];
-
-async function getBlock(time) {
-  for (let attempt = 0; attempt < AIDS.length * 2; attempt++) {
-    try {
-      const res = await fetch(gridUrl(time, aid), { headers: { 'User-Agent': UA, 'Accept': 'application/json', 'Referer': 'https://tvlistings.gracenote.com/' } });
-      if (res.ok) {
-        const j = await res.json();
-        if (Array.isArray(j.channels) && j.channels.length) return j.channels;
-      }
-      console.warn(`block ${time} aid=${aid} -> HTTP ${res.status}`);
-    } catch (e) { console.warn(`block ${time} aid=${aid} -> ${e.message}`); }
-    aid = AIDS[(AIDS.indexOf(aid) + 1) % AIDS.length];
-    await sleep(1500);
+export function parse(html) {
+  const out = [];
+  for (const chunk of html.split('<div class="gridAiring').slice(1)) {
+    const close = chunk.indexOf('>');
+    const head = chunk.slice(0, close), rest = chunk.slice(close + 1);
+    const get = k => (head.match(new RegExp(`data-${k}="([^"]*)"`)) || [])[1];
+    const time = +get('time'), run = +get('runtime');
+    if (!time || !run) continue;
+    const body = rest.startsWith('<div>') ? rest.slice(5, rest.indexOf('</div>')) : rest.slice(0, rest.indexOf('</div>'));
+    const sub = body.match(/<span class="gridSubtitle">([\s\S]*?)<\/span>/);
+    const title = decode(body.replace(/<span class="gridSubtitle">[\s\S]*?<\/span>/, ''));
+    const q = (get('qualifiers') || '').split(',');
+    const cls = (head.match(/^([^"]*)"/) || [, ''])[1].trim().split(/\s+/);
+    const type = cls.find(c => TYPES[c]);
+    out.push({
+      s: time / 1000, e: time / 1000 + run * 60, t: title || 'TBA',
+      ep: sub ? decode(sub[1]) || undefined : undefined,
+      n: q.includes('New') || undefined, live: q.includes('Live') || undefined,
+      g: type ? [TYPES[type]] : undefined
+    });
   }
-  return [];
+  return out;
 }
 
-const events = new Map(); // key -> event
-const seenChannels = new Set();
-let start = Math.floor(Date.now() / 1000);
-start -= start % 1800; // round down to the half hour
-const end = start + DAYS * 86400;
+if (process.argv[2] === '--test') { console.log(parse(await fs.readFile(process.argv[3], 'utf8'))); process.exit(0); }
 
-for (let t = start; t < end; t += BLOCK_HOURS * 3600) {
-  const chans = await getBlock(t);
-  for (const ch of chans) {
-    globalThis.__sample ||= ch;
-    const num = norm(ch.channelNo);
-    seenChannels.add(num);
-    if (!wanted.has(num)) continue;
-    for (const ev of ch.events || []) {
-      const s = Date.parse(ev.startTime), e = Date.parse(ev.endTime);
-      if (!s || !e) continue;
-      const p = ev.program || {};
-      const flags = [...(ev.flag || []), ...(ev.tags || [])].map(String);
-      const item = {
-        s: s / 1000, e: e / 1000,
-        t: p.title || 'TBA',
-        ep: p.episodeTitle || undefined,
-        d: (p.shortDesc || '').slice(0, 300) || undefined,
-        se: p.season ? `S${p.season}${p.episode ? ' E' + p.episode : ''}` : undefined,
-        y: p.releaseYear || undefined,
-        r: ev.rating || undefined,
-        n: flags.some(f => /new|premiere/i.test(f)) || undefined,
-        live: flags.some(f => /live/i.test(f)) || undefined,
-        g: (ev.filter || []).map(f => String(f).replace(/^filter-/, '')).filter(Boolean).slice(0, 3)
-      };
-      if (!item.g.length) delete item.g;
-      events.set(`${num}|${item.s}`, { num, ...item });
+const browser = await chromium.launch({ headless: false, args: ['--disable-blink-features=AutomationControlled'] });
+const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en-US', timezoneId: TZ });
+const page = await ctx.newPage();
+
+let stations = [];
+for (let attempt = 1; attempt <= 4 && !stations.length; attempt++) {
+  try {
+    await page.goto(PAGE, { waitUntil: 'domcontentloaded', timeout: 90000 });
+    for (let i = 0; i < 30; i++) { if (await page.locator('#lineup').count()) break; await page.waitForTimeout(2000); }
+    const html = await page.content();
+    stations = [...html.matchAll(/data-id="(\d+)" data-ch="([\d.]+)"/g)].map(m => ({ id: m[1], num: m[2].replace('.', '-') }));
+  } catch (e) { console.warn(`page load attempt ${attempt}: ${e.message}`); }
+  if (!stations.length) await page.waitForTimeout(5000);
+}
+const byNum = new Map();
+for (const s of stations) if (wanted.has(s.num) && !byNum.has(s.num)) byNum.set(s.num, s.id);
+console.log(`Lineup has ${stations.length} stations; ${byNum.size} of ${wanted.size} wanted channels found.`);
+if (!byNum.size) { console.error('Could not load the lineup — keeping the previous data.'); await browser.close(); process.exit(1); }
+
+const startUtc = Date.parse(localDay(Date.now()) + 'T00:00:00Z');
+const jobs = [];
+for (let d = 0; d < DAYS; d++) for (const [num, id] of byNum) jobs.push({ num, id, day: startUtc + d * 86400000 });
+
+const events = new Map();
+let ok = 0, bad = 0;
+const BATCH = 6;
+for (let i = 0; i < jobs.length; i += BATCH) {
+  const batch = jobs.slice(i, i + BATCH);
+  const results = await page.evaluate(async list => Promise.all(list.map(async j => {
+    for (let k = 0; k < 3; k++) {
+      try {
+        const r = await fetch(`/partial/source/${j.day}/${j.id}`, { headers: { 'hx-request': 'true' } });
+        if (r.ok) return { ...j, html: await r.text() };
+      } catch (e) {}
+      await new Promise(r => setTimeout(r, 1500));
     }
+    return { ...j, html: null };
+  })), batch);
+  for (const r of results) {
+    if (!r.html) { bad++; continue; }
+    ok++;
+    for (const ev of parse(r.html)) events.set(`${r.num}|${ev.s}`, { num: r.num, ...ev });
   }
-  await sleep(600);
+  await page.waitForTimeout(400);
 }
-
-if (events.size === 0) {
-  console.error('No listings returned — keeping the previous data.');
-  console.error('Channel numbers seen:', [...seenChannels].slice(0, 80).join(', '));
-  if (globalThis.__sample) console.error('Sample channel:', JSON.stringify(globalThis.__sample).slice(0, 1500));
-  process.exit(1);
-}
+await browser.close();
+console.log(`Fetched ${ok} station-days (${bad} failed), ${events.size} listings.`);
+if (events.size === 0) { console.error('No listings returned — keeping the previous data.'); process.exit(1); }
 
 const byDay = {};
 for (const ev of events.values()) {
@@ -94,25 +98,22 @@ for (const ev of events.values()) {
   const num = ev.num; delete ev.num;
   ((byDay[day] ||= {})[num] ||= []).push(ev);
 }
-
-await fs.mkdir(new URL('../data/', import.meta.url), { recursive: true });
-const days = Object.keys(byDay).sort();
-for (const day of days) {
+const dataDir = new URL('../data/', import.meta.url);
+await fs.mkdir(dataDir, { recursive: true });
+const today = localDay(Date.now());
+for (const day of Object.keys(byDay)) {
+  if (day < today) continue;
   for (const list of Object.values(byDay[day])) list.sort((a, b) => a.s - b.s);
-  await fs.writeFile(new URL(`../data/${day}.json`, import.meta.url), JSON.stringify(byDay[day]));
+  await fs.writeFile(new URL(`${day}.json`, dataDir), JSON.stringify(byDay[day]));
 }
-
-// Remove day files older than yesterday.
 const keepFrom = localDay(Date.now() - 86400000);
-for (const f of await fs.readdir(new URL('../data/', import.meta.url))) {
+for (const f of await fs.readdir(dataDir)) {
   const m = f.match(/^(\d{4}-\d{2}-\d{2})\.json$/);
-  if (m && m[1] < keepFrom) await fs.unlink(new URL(`../data/${f}`, import.meta.url));
+  if (m && m[1] < keepFrom) await fs.unlink(new URL(f, dataDir));
 }
-
-const missing = [...wanted].filter(n => !seenChannels.has(n));
-await fs.writeFile(new URL('../data/index.json', import.meta.url), JSON.stringify({
-  updated: Math.floor(Date.now() / 1000), zip: ZIP,
-  days: (await fs.readdir(new URL('../data/', import.meta.url))).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).map(f => f.slice(0, 10)).sort(),
-  missing
+const days = (await fs.readdir(dataDir)).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).map(f => f.slice(0, 10)).sort();
+await fs.writeFile(new URL('index.json', dataDir), JSON.stringify({
+  updated: Math.floor(Date.now() / 1000), lineup: LINEUP, days,
+  missing: [...wanted].filter(n => !byNum.has(n))
 }));
-console.log(`Saved ${events.size} listings across ${days.length} days. Channels with no data: ${missing.join(', ') || 'none'}`);
+console.log(`Saved days: ${days.join(', ')}`);
