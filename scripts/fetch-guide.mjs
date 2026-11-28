@@ -18,7 +18,7 @@ const localDay = ms => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'n
 
 function gridUrl(time, aid) {
   const p = new URLSearchParams({
-    lineupId: `USA-OTA${ZIP}-DEFAULT`, timespan: String(BLOCK_HOURS), headendId: 'lineupId',
+    lineupId: process.env.GUIDE_LINEUP || "USA-lineupId-DEFAULT", timespan: String(BLOCK_HOURS), headendId: 'lineupId',
     country: 'USA', timezone: '', device: '-', postalCode: ZIP, isOverrideMatchingRules: 'false',
     time: String(time), pref: '16,128', userId: '-', aid, languagecode: 'en-us'
   });
