@@ -161,7 +161,7 @@ for (const id of movieNeed) {
   if (Date.now() > WP_BUDGET) break;
   const ev = evById[id];
   const year = ((ev.ep || '').match(/\b(19|20)\d{2}\b/) || [])[0] || '';
-  let hit = null, limited = false;
+  let hit = null, img, limited = false;
   try {
     const wget = async u => { for (let k = 0; k < 3; k++) { const r = await fetch(u, { headers: WPH }); if (r.ok) return r.json(); if (r.status === 404) return {}; limited = true; if (wpErr++ < 5) console.warn(`Wikipedia ${r.status} for ${u}`); await new Promise(z => setTimeout(z, 3000 * (k + 1))); } return {}; };
     const ok = ex => ex && /film|movie/i.test(ex) && (!year || ex.includes(year));
@@ -170,7 +170,7 @@ for (const id of movieNeed) {
     for (const title of [`${ev.t} (${year} film)`, `${ev.t} (film)`, ev.t]) {
       if (!year && title.includes('( film)')) continue;
       const sum = await wget(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`);
-      if (sum.type === 'standard' && ok(sum.extract)) { hit = trim(sum.extract); break; }
+      if (sum.type === 'standard' && ok(sum.extract)) { hit = trim(sum.extract); img = sum.thumbnail?.source; break; }
     }
     if (!hit) {
       const q = `${ev.t} ${year} film`;
@@ -179,15 +179,66 @@ for (const id of movieNeed) {
       for (const r of sr.query?.search || []) {
         if (norm(r.title) !== norm(ev.t)) continue;
         const sum = await wget(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(r.title.replace(/ /g, '_'))}`);
-        if (ok(sum.extract)) { hit = trim(sum.extract); break; }
+        if (ok(sum.extract)) { hit = trim(sum.extract); img = sum.thumbnail?.source; break; }
       }
     }
   } catch (e) { if (wpErr++ < 5) console.warn('Wikipedia error', e.message); }
-  cache[id] = { ...(cache[id] || {}), ...(limited && !hit ? {} : { wp2: 1 }), ...(hit ? { d: hit, src: 'Wikipedia' } : {}) };
+  cache[id] = { ...(cache[id] || {}), ...(limited && !hit ? {} : { wp2: 1 }), ...(hit ? { d: hit, src: 'Wikipedia' } : {}), ...(img ? { img } : {}) };
   if (hit) wp++;
   await new Promise(r => setTimeout(r, 300));
 }
 console.log(`Wikipedia filled ${wp} of ${movieNeed.length} movies needing a synopsis.`);
+
+// 1c) Movie posters from Wikipedia for movies that got a synopsis elsewhere
+const POSTER_BUDGET = Date.now() + 3 * 60000;
+let posters = 0;
+for (const id of ids.filter(id => (evById[id].g || []).includes('Movie') && cache[id] && !cache[id].img && !cache[id].wpi).sort((a, b) => soon(a) - soon(b))) {
+  if (Date.now() > POSTER_BUDGET) break;
+  const ev = evById[id];
+  const year = ((ev.ep || '').match(/\b(19|20)\d{2}\b/) || [])[0] || '';
+  let limited = false, img;
+  for (const title of [year && `${ev.t} (${year} film)`, `${ev.t} (film)`, ev.t].filter(Boolean)) {
+    try {
+      const r = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`, { headers: WPH });
+      if (r.status === 429) { limited = true; break; }
+      if (!r.ok) continue;
+      const sum = await r.json();
+      if (sum.type === 'standard' && /film|movie/i.test(sum.extract || '') && (!year || (sum.extract || '').includes(year))) { img = sum.thumbnail?.source; break; }
+    } catch (e) {}
+  }
+  if (!limited) cache[id] = { ...cache[id], wpi: 1, ...(img ? { img } : {}) };
+  if (img) posters++;
+  await new Promise(r => setTimeout(r, 250));
+}
+console.log(`Wikipedia posters added: ${posters}.`);
+
+// 1d) Show artwork + ratings from TVmaze, cached by show title in data/shows.json
+const showsUrl = new URL('../data/shows.json', import.meta.url);
+let shows = {};
+try { shows = JSON.parse(await fs.readFile(showsUrl, 'utf8')); } catch (e) {}
+const titles = [...new Set([...events.values()].filter(e => !(e.g || []).includes('Movie')).map(e => e.t))];
+const SHOW_BUDGET = Date.now() + 4 * 60000;
+let showAdds = 0;
+for (const t of titles) {
+  if (Date.now() > SHOW_BUDGET) break;
+  if (t in shows) continue;
+  try {
+    const r = await fetch(`https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(t)}`);
+    if (r.status === 429) { await new Promise(z => setTimeout(z, 3000)); continue; }
+    if (r.status === 404) { shows[t] = 0; continue; }
+    if (r.ok) {
+      const j = await r.json();
+      const n = x => x.toLowerCase().replace(/[^a-z0-9]/g, '');
+      shows[t] = n(j.name || '') === n(t) ? { img: j.image?.medium, r: j.rating?.average || undefined, about: j.summary ? decode(j.summary).slice(0, 400) : undefined } : 0;
+      showAdds++;
+    }
+  } catch (e) {}
+  await new Promise(z => setTimeout(z, 450));
+}
+const showsOut = {}; for (const t of titles) if (shows[t] !== undefined) showsOut[t] = shows[t];
+await fs.mkdir(new URL('../data/', import.meta.url), { recursive: true });
+await fs.writeFile(showsUrl, JSON.stringify(showsOut));
+console.log(`TVmaze show info: ${showAdds} new, ${Object.keys(showsOut).length} of ${titles.length} titles known.`);
 
 // 2) tvtv program details for anything still without a synopsis (movies, specials, news...)
 const need = ids.filter(id => !(cache[id] && ((cache[id].d && cache[id].info !== 'About the series') || cache[id].tv))).sort((a, b) => soon(a) - soon(b));
@@ -214,7 +265,7 @@ await fs.mkdir(new URL('../data/', import.meta.url), { recursive: true });
 await fs.writeFile(cacheUrl, JSON.stringify(keep));
 for (const ev of events.values()) {
   const c = ev.id && keep[ev.id];
-  if (c) for (const k of ['d', 'info', 'se', 'cast', 'dir', 'src']) if (c[k]) ev[k] = c[k];
+  if (c) for (const k of ['d', 'info', 'se', 'cast', 'dir', 'src', 'img']) if (c[k]) ev[k] = c[k];
   if (c && c.genres && c.genres.length) ev.g = [...new Set([...(ev.g || []), ...c.genres])].slice(0, 4);
   delete ev.id;
 }

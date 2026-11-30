@@ -12,118 +12,155 @@
 <style>
   :root{
     --bg:#0d1320; --panel:#151d2e; --cell:#1c2639; --cell2:#222e45; --line:#2a3650;
-    --text:#e8edf6; --muted:#8d99b0; --accent:#4da3ff; --now:#ff5a5a; --new:#2fcf7f; --live:#ff9b2f;
-    --slot:96px; /* width of 30 minutes */
-    --rowh:62px; --chw:92px;
+    --text:#e8edf6; --muted:#8d99b0; --accent:#4da3ff; --now:#ff5a5a; --new:#2fcf7f; --live:#ff9b2f; --gold:#ffd34d;
+    --slot:96px; --rowh:62px; --chw:92px;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:15px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
   body{display:flex;flex-direction:column;overflow:hidden}
+  button{font:inherit}
   header{padding:calc(env(safe-area-inset-top) + 10px) 12px 8px;background:var(--panel);border-bottom:1px solid var(--line)}
   .top{display:flex;align-items:center;gap:8px}
   h1{font-size:18px;margin:0;flex:1;letter-spacing:.2px}
   h1 small{display:block;font-size:11px;color:var(--muted);font-weight:500;margin-top:2px}
-  .btn{background:var(--cell);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:7px 11px;font-size:13px;font-weight:600}
+  .btn{background:var(--cell);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:7px 11px;font-size:13px;font-weight:600;cursor:pointer}
   .btn.on{background:var(--accent);border-color:var(--accent);color:#04111f}
-  .days{display:flex;gap:6px;overflow-x:auto;margin-top:9px;scrollbar-width:none}
-  .days::-webkit-scrollbar{display:none}
-  .day{flex:0 0 auto;padding:6px 11px;border-radius:999px;background:var(--cell);border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--muted)}
-  .day.on{background:var(--text);color:var(--bg)}
+  .row-scroll{display:flex;gap:6px;overflow-x:auto;margin-top:8px;scrollbar-width:none}
+  .row-scroll::-webkit-scrollbar{display:none}
+  .chip{flex:0 0 auto;padding:6px 11px;border-radius:999px;background:var(--cell);border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
+  .chip.on{background:var(--text);color:var(--bg)}
+  .chip.f.on{background:var(--accent);border-color:var(--accent);color:#04111f}
   .search{margin-top:8px;width:100%;padding:8px 11px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:14px}
   main{flex:1;position:relative;overflow:hidden}
-  #grid{position:absolute;inset:0;overflow:auto;-webkit-overflow-scrolling:touch}
+  .pane{position:absolute;inset:0;overflow:auto;-webkit-overflow-scrolling:touch;display:none;padding-bottom:20px}
+  .pane.show{display:block}
+  #grid{padding-bottom:0}
   .gridin{position:relative}
   .times{position:sticky;top:0;z-index:5;display:flex;height:30px;background:var(--panel);border-bottom:1px solid var(--line)}
   .corner{position:sticky;left:0;z-index:6;flex:0 0 var(--chw);background:var(--panel);border-right:1px solid var(--line)}
   .tick{flex:0 0 var(--slot);font-size:12px;color:var(--muted);padding:8px 6px;border-left:1px solid var(--line)}
   .row{display:flex;height:var(--rowh);border-bottom:1px solid var(--line)}
-  .ch{position:sticky;left:0;z-index:4;flex:0 0 var(--chw);background:var(--panel);border-right:1px solid var(--line);padding:9px 8px;display:flex;flex-direction:column;justify-content:center}
+  .ch{position:sticky;left:0;z-index:4;flex:0 0 var(--chw);background:var(--panel);border-right:1px solid var(--line);padding:9px 8px;display:flex;flex-direction:column;justify-content:center;cursor:pointer}
   .ch b{font-size:15px}
   .ch span{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .ch .fav{color:#ffd34d}
+  .fav{color:var(--gold)}
   .lane{position:relative;flex:0 0 auto}
   .prog{position:absolute;top:3px;bottom:3px;background:var(--cell);border-radius:8px;padding:6px 8px;overflow:hidden;border:1px solid transparent;cursor:pointer}
   .prog:nth-child(even){background:var(--cell2)}
   .prog.airing{border-color:var(--accent)}
+  .prog.dim{opacity:.22}
+  .prog.paid{opacity:.35}
+  .prog.watch{box-shadow:inset 3px 0 0 var(--gold)}
   .prog .t{font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .prog .s{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
   .tag{display:inline-block;font-size:9.5px;font-weight:800;padding:1px 4px;border-radius:4px;margin-right:4px;vertical-align:1px}
-  .tag.n{background:var(--new);color:#04210f} .tag.l{background:var(--live);color:#2a1300}
+  .tag.n{background:var(--new);color:#04210f} .tag.l{background:var(--live);color:#2a1300} .tag.on{background:var(--now);color:#fff} .tag.r{background:var(--gold);color:#2a2000}
   .nowline{position:absolute;top:0;width:2px;background:var(--now);z-index:3;pointer-events:none}
-  .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;color:var(--muted)}
-  /* Now list */
-  #list{position:absolute;inset:0;overflow:auto;display:none;padding-bottom:30px}
-  .li{display:flex;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+  .empty{padding:40px 24px;text-align:center;color:var(--muted)}
+  .sec{padding:14px 12px 6px;font-size:12px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+  .li{display:flex;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer}
   .li .ch2{flex:0 0 64px}
   .li .ch2 b{display:block;font-size:16px}.li .ch2 span{font-size:11px;color:var(--muted)}
   .li .cur{flex:1;min-width:0}
-  .li .cur .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .li .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .li .poster{flex:0 0 46px;height:66px;border-radius:6px;object-fit:cover;background:var(--cell)}
   .bar{height:4px;background:var(--line);border-radius:3px;margin:5px 0 4px;overflow:hidden}
   .bar i{display:block;height:100%;background:var(--accent)}
-  .mv .when{font-size:12px;color:var(--accent);font-weight:700;margin-bottom:2px}
-  .tag.on{background:var(--now);color:#fff}
-  .li .nx{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  /* Sheet */
+  .nx{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .clamp{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .when{font-size:12px;color:var(--accent);font-weight:700;margin-bottom:2px}
+  .pt{display:flex;gap:8px;overflow-x:auto;padding:2px 12px 10px;scrollbar-width:none}
+  .pt::-webkit-scrollbar{display:none}
+  .ptc{flex:0 0 150px;background:var(--cell);border-radius:10px;padding:9px;cursor:pointer;border:1px solid transparent}
+  .ptc.airing{border-color:var(--accent)}
+  .ptc .t{font-weight:600;font-size:13.5px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .setrow{display:flex;align-items:center;gap:10px;padding:11px 12px;border-bottom:1px solid var(--line)}
+  .setrow label{flex:1}
+  .setrow input{width:20px;height:20px;accent-color:var(--accent)}
+  nav{display:flex;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+  nav button{flex:1;background:none;border:0;color:var(--muted);padding:7px 0 6px;font-size:10.5px;font-weight:700;cursor:pointer}
+  nav button i{display:block;font-style:normal;font-size:19px;margin-bottom:1px}
+  nav button.on{color:var(--accent)}
   #sheetbg{position:fixed;inset:0;background:#0009;display:none;z-index:20}
-  #sheet{position:fixed;left:0;right:0;bottom:0;z-index:21;background:var(--panel);border-radius:18px 18px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 20px);transform:translateY(105%);transition:transform .22s;max-height:75vh;overflow:auto}
+  #sheet{position:fixed;left:0;right:0;bottom:0;z-index:21;background:var(--panel);border-radius:18px 18px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 20px);transform:translateY(105%);transition:transform .22s;max-height:82vh;overflow:auto}
   #sheet.open{transform:none}
   #sheet h2{margin:2px 0 4px;font-size:20px}
-  #sheet .meta{color:var(--muted);font-size:13px;margin-bottom:10px}
+  #sheet .meta{color:var(--muted);font-size:13px;margin-bottom:8px}
   #sheet p{margin:0 0 10px;line-height:1.45}
+  .shtop{display:flex;gap:12px}
+  .shtop img{width:92px;height:136px;object-fit:cover;border-radius:8px;flex:0 0 auto;background:var(--cell)}
+  .acts{display:flex;gap:8px;margin:12px 0 4px;flex-wrap:wrap}
   .grab{width:40px;height:5px;background:var(--line);border-radius:3px;margin:0 auto 12px}
-  footer{font-size:11px;color:var(--muted);text-align:center;padding:5px 0 calc(env(safe-area-inset-bottom) + 5px);background:var(--panel);border-top:1px solid var(--line)}
+  #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:9px 14px;border-radius:10px;font-size:13px;font-weight:600;z-index:30;display:none;max-width:90vw;text-align:center}
+  #foot{font-size:11px;color:var(--muted);text-align:center;padding:8px 12px 14px}
 </style>
 </head>
 <body>
 <header>
   <div class="top">
-    <h1>📡 Antenna Guide<small id="sub">Warren, MI · over-the-air</small></h1>
-    <button class="btn" id="favBtn" title="Show favorites only">★</button>
-    <button class="btn" id="movBtn" title="Upcoming movies">🎬</button>
-    <button class="btn" id="viewBtn">On Now</button>
+    <h1>📡 Antenna Guide<small>Detroit area · over-the-air</small></h1>
+    <button class="btn" id="favBtn" title="Favorite channels only">★</button>
     <button class="btn" id="nowBtn">Now</button>
   </div>
-  <div class="days" id="days"></div>
+  <div class="row-scroll" id="days"></div>
+  <div class="row-scroll" id="filters"></div>
   <input class="search" id="q" type="search" placeholder="Search shows or channels…">
 </header>
 <main>
-  <div id="grid"></div>
-  <div id="list"></div>
-  <div id="movies" style="position:absolute;inset:0;overflow:auto;display:none;padding-bottom:30px"></div>
+  <div class="pane" id="grid"></div>
+  <div class="pane" id="list"></div>
+  <div class="pane" id="tonight"></div>
+  <div class="pane" id="movies"></div>
+  <div class="pane" id="mine"></div>
+  <div class="pane" id="settings"></div>
 </main>
-<footer id="foot">Loading…</footer>
+<nav id="tabs">
+  <button data-v="grid"><i>▦</i>Guide</button>
+  <button data-v="list"><i>▶</i>On Now</button>
+  <button data-v="tonight"><i>🌙</i>Tonight</button>
+  <button data-v="movies"><i>🎬</i>Movies</button>
+  <button data-v="mine"><i>⭐</i>My Shows</button>
+  <button data-v="settings"><i>⚙</i>Settings</button>
+</nav>
 <div id="sheetbg"></div>
 <div id="sheet"></div>
+<div id="toast"></div>
 
 <script>
-const SLOT = 96, PXMIN = SLOT / 30, CHW = 92;
-const TZ = 'America/Detroit';
+const SLOT = 96, PXMIN = SLOT / 30, CHW = 92, TZ = 'America/Detroit';
 const $ = s => document.querySelector(s);
-let CHANNELS = [], INDEX = null, dayCache = {}, curDay = null, view = 'grid', favOnly = false, query = '';
-let favs = new Set();
-try { favs = new Set(JSON.parse(localStorage.getItem('tvfavs') || '[]')); } catch (e) {}
-const saveFavs = () => { try { localStorage.setItem('tvfavs', JSON.stringify([...favs])); } catch (e) {} };
-try { view = localStorage.getItem('tvview') || 'grid'; } catch (e) {}
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+const SHOPPING = ['7-5', '20-4', '38-5', '38-7', '50-6'];
+let CHANNELS = [], INDEX = null, SHOWS = {}, dayCache = {}, curDay = null, favOnly = false, query = '', filter = 'all';
+let view = store.get('tvview2', 'grid');
+let favs = new Set(store.get('tvfavs', []));
+let hidden = new Set(store.get('tvhidden', SHOPPING));
+let hidePaid = store.get('tvhidepaid', true);
+let follows = new Set(store.get('tvfollows', []));
+let reminders = store.get('tvreminders', {}); // key "ch|start" -> {t, c, s}
+const saveAll = () => { store.set('tvfavs', [...favs]); store.set('tvhidden', [...hidden]); store.set('tvhidepaid', hidePaid); store.set('tvfollows', [...follows]); store.set('tvreminders', reminders); };
 
-const fmtT = (sec, opts = {}) => new Date(sec * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: TZ, ...opts });
+const fmtT = (sec, o = {}) => new Date(sec * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: TZ, ...o });
 const localDay = ms => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
+const dayLabel = sec => localDay(sec * 1000) === localDay(Date.now()) ? 'Today' : localDay(sec * 1000) === localDay(Date.now() + 86400000) ? 'Tomorrow' : new Date(sec * 1000).toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', timeZone: TZ });
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const toast = msg => { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', 2600); };
 
-// Seconds at local midnight of a YYYY-MM-DD day in Detroit time.
 function dayStart(day) {
   const [y, m, d] = day.split('-').map(Number);
-  let guess = Date.UTC(y, m - 1, d, 5); // EST offset first guess
+  let guess = Date.UTC(y, m - 1, d, 5);
   for (let i = 0; i < 3; i++) {
     const parts = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour12: false, hour: '2-digit', minute: '2-digit', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(guess));
     const get = t => +parts.find(p => p.type === t).value;
-    const asUTC = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'));
-    guess += Date.UTC(y, m - 1, d) - asUTC;
+    guess += Date.UTC(y, m - 1, d) - Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'));
   }
   return guess / 1000;
 }
-
 async function getJSON(url) {
-  const r = await fetch(url + (url.includes('?') ? '&' : '?') + 'v=' + Math.floor(Date.now() / 600000), { cache: 'no-store' });
+  const r = await fetch(url + '?v=' + Math.floor(Date.now() / 600000), { cache: 'no-store' });
   if (!r.ok) throw new Error(r.status);
   return r.json();
 }
@@ -131,140 +168,214 @@ async function loadDay(day) {
   if (!dayCache[day]) { try { dayCache[day] = await getJSON(`data/${day}.json`); } catch (e) { dayCache[day] = {}; } }
   return dayCache[day];
 }
+const upcomingDays = () => { const t = localDay(Date.now()); const d = (INDEX?.days || []).filter(x => x >= t); return d.length ? d : [t]; };
+
+// ---- classification helpers ----
+const isMovie = p => (p.g || []).includes('Movie');
+const isSports = p => (p.g || []).some(g => /sport|football|basketball|hockey|baseball|soccer|golf|wrestling|boxing/i.test(g));
+const isNews = p => (p.g || []).some(g => /news/i.test(g)) || /\bnews\b/i.test(p.t);
+const isKids = (p, c) => c === '56-2' || (p.g || []).some(g => /children|animated|animation|family|kids/i.test(g));
+const isPaid = p => /paid program|infomercial/i.test(p.t);
+function passes(p, c) {
+  switch (filter) {
+    case 'movies': return isMovie(p);
+    case 'sports': return isSports(p);
+    case 'news': return isNews(p);
+    case 'kids': return isKids(p, c);
+    case 'new': return !!(p.n || p.live);
+    default: return true;
+  }
+}
+const showInfo = p => (!isMovie(p) && SHOWS[p.t]) || null;
+const poster = p => p.img || showInfo(p)?.img || '';
+const rating = p => showInfo(p)?.r;
 
 function visibleChannels() {
   const q = query.toLowerCase();
-  return CHANNELS.filter(c => !favOnly || favs.has(c.num)).filter(c => {
-    if (!q) return true;
+  return CHANNELS.filter(c => !hidden.has(c.num) && (!favOnly || favs.has(c.num))).filter(c => {
+    if (!q || view !== 'grid') return true;
     if ((c.num + ' ' + c.name + ' ' + (c.net || '')).toLowerCase().includes(q)) return true;
-    const list = (dayCache[curDay] || {})[c.num] || [];
-    return list.some(p => (p.t + ' ' + (p.ep || '')).toLowerCase().includes(q));
+    return ((dayCache[curDay] || {})[c.num] || []).some(p => (p.t + ' ' + (p.ep || '')).toLowerCase().includes(q));
   });
 }
+const matchesQuery = p => !query || (p.t + ' ' + (p.ep || '')).toLowerCase().includes(query.toLowerCase());
 
-function renderDays() {
-  const today = localDay(Date.now());
-  const days = (INDEX?.days || []).filter(d => d >= today);
-  if (!days.length) days.push(today);
+// ---- header pieces ----
+const FILTERS = [['all', 'All'], ['movies', '🎬 Movies'], ['sports', '🏈 Sports'], ['news', '📰 News'], ['kids', '🧸 Kids'], ['new', '✨ New']];
+function renderHeader() {
+  const days = upcomingDays();
   if (!curDay || !days.includes(curDay)) curDay = days[0];
-  $('#days').innerHTML = days.map(d => {
-    const dt = new Date(dayStart(d) * 1000 + 43200000);
-    const label = d === today ? 'Today' : dt.toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', timeZone: TZ });
-    return `<button class="day ${d === curDay ? 'on' : ''}" data-d="${d}">${label}</button>`;
-  }).join('');
+  $('#days').innerHTML = days.map(d => `<button class="chip ${d === curDay ? 'on' : ''}" data-d="${d}">${dayLabel(dayStart(d) + 43200)}</button>`).join('');
+  $('#filters').innerHTML = FILTERS.map(([k, l]) => `<button class="chip f ${k === filter ? 'on' : ''}" data-f="${k}">${l}</button>`).join('');
+  $('#days').style.display = view === 'grid' ? 'flex' : 'none';
+  $('#filters').style.display = (view === 'grid' || view === 'list') ? 'flex' : 'none';
+  $('#q').style.display = view === 'settings' ? 'none' : 'block';
+  $('#favBtn').classList.toggle('on', favOnly);
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('show', p.id === view));
 }
 
+// ---- Guide grid ----
 async function renderGrid(scrollToNow) {
   const data = await loadDay(curDay);
-  const start = dayStart(curDay), end = start + 86400;
-  const width = 48 * SLOT;
+  const start = dayStart(curDay), end = start + 86400, width = 48 * SLOT, nowS = Date.now() / 1000;
   const chans = visibleChannels();
-  const nowS = Date.now() / 1000;
   let html = `<div class="gridin" style="width:${width + CHW}px"><div class="times"><div class="corner"></div>`;
   for (let i = 0; i < 48; i++) html += `<div class="tick">${fmtT(start + i * 1800)}</div>`;
   html += `</div>`;
-  if (!chans.length) html += `<div class="empty">${favOnly ? 'No favorites yet — tap a channel number to star it.' : 'Nothing matches.'}</div>`;
+  if (!chans.length) html += `<div class="empty" style="position:sticky;left:0;width:100vw">${favOnly ? 'No favorite channels yet — tap a channel number to star it.' : 'Nothing matches.'}</div>`;
+  const vis = {};
   for (const c of chans) {
     const list = (data[c.num] || []).filter(p => p.e > start && p.s < end);
+    vis[c.num] = list;
     html += `<div class="row"><div class="ch" data-fav="${c.num}"><b>${favs.has(c.num) ? '<span class="fav">★</span> ' : ''}${c.num}</b><span>${esc(c.net || c.name)}</span></div><div class="lane" style="width:${width}px">`;
     if (!list.length) html += `<div class="prog" style="left:2px;width:${width - 4}px;opacity:.45"><div class="t">No listings</div></div>`;
     list.forEach((p, i) => {
       const s = Math.max(p.s, start), e = Math.min(p.e, end);
       const left = (s - start) / 60 * PXMIN, w = Math.max((e - s) / 60 * PXMIN - 3, 8);
-      const airing = nowS >= p.s && nowS < p.e;
-      const hit = query && (p.t + ' ' + (p.ep || '')).toLowerCase().includes(query.toLowerCase());
-      html += `<div class="prog ${airing ? 'airing' : ''}" style="left:${left + 1}px;width:${w}px;${hit ? 'background:#3a4f22' : ''}" data-c="${c.num}" data-i="${i}">
-        <div class="t">${p.n ? '<span class="tag n">NEW</span>' : ''}${p.live ? '<span class="tag l">LIVE</span>' : ''}${esc(p.t)}</div>
+      const cls = [nowS >= p.s && nowS < p.e ? 'airing' : '', (!passes(p, c.num) || !matchesQuery(p) && query && !(c.num + c.name).toLowerCase().includes(query.toLowerCase())) ? 'dim' : '', hidePaid && isPaid(p) ? 'paid' : '', follows.has(p.t) ? 'watch' : ''].join(' ');
+      html += `<div class="prog ${cls}" style="left:${left + 1}px;width:${w}px" data-c="${c.num}" data-i="${i}">
+        <div class="t">${p.n ? '<span class="tag n">NEW</span>' : ''}${p.live ? '<span class="tag l">LIVE</span>' : ''}${reminders[c.num + '|' + p.s] ? '⏰ ' : ''}${esc(hidePaid && isPaid(p) ? 'Paid Programming' : p.t)}</div>
         <div class="s">${fmtT(p.s)}${p.ep ? ' · ' + esc(p.ep) : ''}</div></div>`;
     });
     html += `</div></div>`;
   }
-  if (nowS >= start && nowS < end) {
-    const x = CHW + (nowS - start) / 60 * PXMIN;
-    html += `<div class="nowline" style="left:${x}px;height:${30 + chans.length * 62}px"></div>`;
-  }
+  if (nowS >= start && nowS < end) html += `<div class="nowline" style="left:${CHW + (nowS - start) / 60 * PXMIN}px;height:${30 + chans.length * 62}px"></div>`;
   html += `</div>`;
-  const g = $('#grid');
-  const sl = g.scrollLeft, st = g.scrollTop;
-  g.innerHTML = html;
+  const g = $('#grid'), sl = g.scrollLeft, st = g.scrollTop;
+  g.innerHTML = html; g._vis = vis;
   g.scrollLeft = sl; g.scrollTop = st;
-  g._data = data; g._start = start;
   if (scrollToNow) {
-    const ref = (nowS >= start && nowS < end) ? nowS - (nowS - start) % 1800 : start + 18 * 3600; // current half hour, or 6 PM on other days
+    const ref = (nowS >= start && nowS < end) ? nowS - (nowS - start) % 1800 : start + 18 * 3600;
     g.scrollLeft = Math.max(0, (ref - start) / 60 * PXMIN);
   }
 }
 
+// generic list row
+let ROWS = [];
+function row(c, p, extra = '') {
+  ROWS.push({ c, p });
+  const ch = CHANNELS.find(x => x.num === c), nowS = Date.now() / 1000, img = poster(p), r = rating(p);
+  const on = nowS >= p.s && nowS < p.e;
+  return `<div class="li" data-r="${ROWS.length - 1}">
+    ${img ? `<img class="poster" loading="lazy" src="${esc(img)}" alt="">` : ''}
+    <div class="cur"><div class="when">${on ? '<span class="tag on">ON NOW</span>' : ''}${reminders[c + '|' + p.s] ? '⏰ ' : ''}${dayLabel(p.s)} · ${fmtT(p.s)}–${fmtT(p.e)} · ${c} ${esc(ch?.net || ch?.name || '')}</div>
+    <div class="t">${p.n ? '<span class="tag n">NEW</span>' : ''}${p.live ? '<span class="tag l">LIVE</span>' : ''}${esc(p.t)}${r ? ` <span class="tag r">★ ${r}</span>` : ''}</div>
+    ${p.ep ? `<div class="nx">${esc(p.ep.replace(/^\((.*)\)$/, '$1'))}</div>` : ''}
+    ${p.d ? `<div class="nx clamp">${esc(p.d)}</div>` : ''}${extra}</div></div>`;
+}
+
+// ---- On Now ----
 async function renderList() {
-  const nowS = Date.now() / 1000;
-  const today = localDay(Date.now()), tomorrow = localDay(Date.now() + 86400000);
+  ROWS = [];
+  const nowS = Date.now() / 1000, today = localDay(Date.now()), tomorrow = localDay(Date.now() + 86400000);
   const [a, b] = await Promise.all([loadDay(today), loadDay(tomorrow)]);
-  const chans = visibleChannels();
-  $('#list').innerHTML = chans.map(c => {
+  const out = [];
+  for (const c of visibleChannels()) {
     const list = [...(a[c.num] || []), ...(b[c.num] || [])];
     const i = list.findIndex(p => nowS >= p.s && nowS < p.e);
     const cur = list[i], nx = i >= 0 ? list[i + 1] : list.find(p => p.s > nowS);
-    const pct = cur ? Math.round((nowS - cur.s) / (cur.e - cur.s) * 100) : 0;
-    return `<div class="li" data-c="${c.num}" data-s="${cur ? cur.s : ''}">
-      <div class="ch2" data-fav="${c.num}"><b>${favs.has(c.num) ? '<span style="color:#ffd34d">★</span> ' : ''}${c.num}</b><span>${esc(c.net || c.name)}</span></div>
-      <div class="cur"><div class="t">${cur ? (cur.n ? '<span class="tag n">NEW</span>' : '') + esc(cur.t) : '<span style="color:var(--muted)">No listing</span>'}</div>
-      ${cur ? `<div class="bar"><i style="width:${pct}%"></i></div><div class="nx">${fmtT(cur.s)}–${fmtT(cur.e)} · ${Math.round((cur.e - nowS) / 60)} min left</div>` : ''}
-      ${nx ? `<div class="nx">Next ${fmtT(nx.s)}: ${esc(nx.t)}</div>` : ''}</div></div>`;
-  }).join('') || `<div class="empty" style="position:static;padding:40px">${favOnly ? 'No favorites yet — tap a channel number to star it.' : 'Nothing matches.'}</div>`;
+    if (!cur) continue;
+    if (!passes(cur, c.num) || !matchesQuery(cur)) continue;
+    if (hidePaid && isPaid(cur)) continue;
+    const pct = Math.round((nowS - cur.s) / (cur.e - cur.s) * 100);
+    out.push(row(c.num, cur, `<div class="bar"><i style="width:${pct}%"></i></div><div class="nx">${Math.round((cur.e - nowS) / 60)} min left${nx ? ` · Next ${fmtT(nx.s)}: ${esc(nx.t)}` : ''}</div>`));
+  }
+  $('#list').innerHTML = out.join('') || `<div class="empty">Nothing matches.</div>`;
 }
 
-async function renderMovies() {
-  const nowS = Date.now() / 1000, today = localDay(Date.now());
-  const days = (INDEX?.days || []).filter(d => d >= today);
-  const all = [];
-  for (const d of days) {
-    const data = await loadDay(d);
-    for (const c of CHANNELS) {
-      if (favOnly && !favs.has(c.num)) continue;
-      for (const p of data[c.num] || []) if ((p.g || []).includes('Movie') && p.e > nowS) all.push({ c: c.num, p });
-    }
-    if (all.length > 400) break;
+// ---- Tonight ----
+async function renderTonight() {
+  ROWS = [];
+  const nowS = Date.now() / 1000;
+  let day = localDay(Date.now());
+  if (nowS > dayStart(day) + 23 * 3600) day = localDay(Date.now() + 86400000);
+  const data = await loadDay(day), st = dayStart(day), pS = st + 20 * 3600, pE = st + 23 * 3600;
+  let html = `<div class="sec">Prime time · ${dayLabel(st + 43200)} 8–11 PM</div>`;
+  for (const c of CHANNELS.filter(c => c.net && !hidden.has(c.num))) {
+    const list = (data[c.num] || []).filter(p => p.e > pS && p.s < pE);
+    html += `<div style="padding:4px 12px 2px;font-weight:700">${c.num} <span style="color:var(--muted);font-weight:500">${esc(c.net)}</span></div><div class="pt">` +
+      list.map(p => { ROWS.push({ c: c.num, p }); const r = rating(p); return `<div class="ptc ${nowS >= p.s && nowS < p.e ? 'airing' : ''}" data-r="${ROWS.length - 1}"><div class="when">${fmtT(p.s)}</div><div class="t">${p.n ? '<span class="tag n">NEW</span>' : ''}${esc(p.t)}</div>${p.ep ? `<div class="nx">${esc(p.ep)}</div>` : ''}${r ? `<div class="nx">★ ${r}</div>` : ''}</div>`; }).join('') + `</div>`;
   }
-  const q = query.toLowerCase();
+  const movies = [];
+  for (const c of visibleChannels()) for (const p of data[c.num] || []) if (isMovie(p) && p.s >= st + 18 * 3600 && p.s < st + 24 * 3600 && p.e > nowS) movies.push({ c: c.num, p });
+  movies.sort((a, b) => a.p.s - b.p.s);
+  html += `<div class="sec">Movies tonight (6 PM–midnight)</div>` + (movies.map(m => row(m.c, m.p)).join('') || '<div class="empty">No movies tonight.</div>');
+  $('#tonight').innerHTML = html;
+}
+
+// ---- Movies ----
+async function renderMovies() {
+  ROWS = [];
+  const nowS = Date.now() / 1000, all = [];
+  for (const d of upcomingDays()) {
+    const data = await loadDay(d);
+    for (const c of visibleChannels()) for (const p of data[c.num] || []) if (isMovie(p) && p.e > nowS && matchesQuery(p)) all.push({ c: c.num, p });
+    if (all.length > 300) break;
+  }
   const seen = new Set();
-  const list = all.filter(x => !q || x.p.t.toLowerCase().includes(q)).sort((a, b) => a.p.s - b.p.s)
-    .filter(x => { const k = x.c + x.p.s; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 50);
-  window._movies = list;
-  $('#movies').innerHTML = `<div style="padding:10px 12px 4px;font-size:13px;color:var(--muted)">Next ${list.length} movies${favOnly ? ' on your ★ channels' : ''}</div>` + list.map((x, i) => {
-    const ch = CHANNELS.find(c => c.num === x.c), p = x.p;
-    const on = nowS >= p.s;
-    const yr = (p.ep || '').replace(/[()]/g, '');
-    const dayLbl = localDay(p.s * 1000) === today ? 'Today' : new Date(p.s * 1000).toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', timeZone: TZ });
-    return `<div class="li mv" data-m="${i}">
-      <div class="ch2"><b>${x.c}</b><span>${esc(ch?.net || ch?.name || '')}</span></div>
-      <div class="cur"><div class="when">${on ? '<span class="tag on">ON NOW</span>' : ''}${dayLbl} · ${fmtT(p.s)}–${fmtT(p.e)}</div>
-      <div class="t">${esc(p.t)}</div>${yr ? `<div class="nx">${esc(yr)}</div>` : ''}
-      ${p.d ? `<div class="nx" style="white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${esc(p.d)}</div>` : ''}</div></div>`;
-  }).join('') || '<div class="empty" style="position:static;padding:40px">No upcoming movies found.</div>';
+  const list = all.sort((a, b) => a.p.s - b.p.s).filter(x => !seen.has(x.c + x.p.s) && seen.add(x.c + x.p.s)).slice(0, 50);
+  $('#movies').innerHTML = `<div class="sec">Next ${list.length} movies${favOnly ? ' on your ★ channels' : ''}</div>` + (list.map(x => row(x.c, x.p)).join('') || '<div class="empty">No upcoming movies found.</div>');
+}
+
+// ---- My Shows ----
+async function renderMine() {
+  ROWS = [];
+  const nowS = Date.now() / 1000;
+  const rem = Object.entries(reminders).filter(([, r]) => r.e > nowS).sort((a, b) => a[1].s - b[1].s);
+  let html = `<div class="sec">⏰ Reminders</div>`;
+  const remRows = [];
+  for (const [, r] of rem) { const p = ((await loadDay(localDay(r.s * 1000)))[r.c] || []).find(x => x.s === r.s) || { s: r.s, e: r.e, t: r.t }; remRows.push(row(r.c, p)); }
+  html += remRows.join('') || '<div class="empty" style="padding:14px">No reminders yet — open a show and tap “Remind me”.</div>';
+  html += `<div class="sec">⭐ Shows you follow</div>`;
+  if (!follows.size) html += '<div class="empty" style="padding:14px">Open any show and tap “Follow show” to see every airing here.</div>';
+  else {
+    html += `<div class="row-scroll" style="padding:0 12px 6px">${[...follows].sort().map(t => `<button class="chip" data-unfollow="${esc(t)}">${esc(t)} ✕</button>`).join('')}</div>`;
+    const ups = [];
+    for (const d of upcomingDays()) { const data = await loadDay(d); for (const c of CHANNELS) for (const p of data[c.num] || []) if (follows.has(p.t) && p.e > nowS && matchesQuery(p)) ups.push({ c: c.num, p }); }
+    ups.sort((a, b) => a.p.s - b.p.s);
+    html += ups.slice(0, 80).map(x => row(x.c, x.p)).join('') || '<div class="empty" style="padding:14px">None of your shows air in the next week.</div>';
+  }
+  $('#mine').innerHTML = html;
+}
+
+// ---- Settings ----
+function renderSettings() {
+  $('#settings').innerHTML = `<div class="sec">Display</div>
+    <div class="setrow"><label for="hp">Hide paid programming</label><input type="checkbox" id="hp" ${hidePaid ? 'checked' : ''}></div>
+    <div class="sec">Channels — uncheck to hide</div>
+    <div class="setrow"><label><button class="btn" id="showAll">Show all</button> <button class="btn" id="hideShop">Hide shopping</button></label></div>` +
+    CHANNELS.map(c => `<div class="setrow"><label for="h${c.num}"><b>${c.num}</b> <span style="color:var(--muted)">${esc(c.net || c.name)}</span>${favs.has(c.num) ? ' <span class="fav">★</span>' : ''}</label><input type="checkbox" data-hide="${c.num}" id="h${c.num}" ${hidden.has(c.num) ? '' : 'checked'}></div>`).join('') +
+    `<div id="foot">${INDEX?.updated ? 'Listings updated ' + new Date(INDEX.updated * 1000).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: TZ }) : ''}<br>Synopses: tvtv.us, TVmaze, Wikipedia · Ratings &amp; show art: TVmaze</div>`;
 }
 
 function render(scroll) {
-  $('#grid').style.display = view === 'grid' ? 'block' : 'none';
-  $('#list').style.display = view === 'list' ? 'block' : 'none';
-  $('#movies').style.display = view === 'movies' ? 'block' : 'none';
-  $('#movBtn').classList.toggle('on', view === 'movies');
-  $('#days').style.display = view === 'grid' ? 'flex' : 'none';
-  $('#viewBtn').textContent = view === 'list' ? 'Grid' : 'On Now';
-  $('#favBtn').classList.toggle('on', favOnly);
-  return view === 'grid' ? renderGrid(scroll) : view === 'movies' ? renderMovies() : renderList();
+  renderHeader();
+  return ({ grid: () => renderGrid(scroll), list: renderList, tonight: renderTonight, movies: renderMovies, mine: renderMine, settings: renderSettings })[view]();
 }
 
+// ---- Details sheet ----
+let SHEET = null;
 function openSheet(c, p) {
-  const ch = CHANNELS.find(x => x.num === c);
+  SHEET = { c, p };
+  const ch = CHANNELS.find(x => x.num === c), info = showInfo(p), img = poster(p), r = rating(p);
   const dur = Math.round((p.e - p.s) / 60);
   const day = new Date(p.s * 1000).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: TZ });
+  const remKey = c + '|' + p.s;
+  const d = p.d || info?.about;
   $('#sheet').innerHTML = `<div class="grab"></div>
+    <div class="shtop">${img ? `<img src="${esc(img)}" alt="">` : ''}<div style="min-width:0">
     <div class="meta">${c} · ${esc(ch?.net || ch?.name || '')}</div>
     <h2>${p.n ? '<span class="tag n">NEW</span>' : ''}${p.live ? '<span class="tag l">LIVE</span>' : ''}${esc(p.t)}</h2>
     ${p.ep ? `<div style="font-weight:600;margin-bottom:4px">${esc(p.ep)}</div>` : ''}
-    <div class="meta">${day} · ${fmtT(p.s)}–${fmtT(p.e)} (${dur} min)${p.se ? ' · ' + p.se : ''}${p.y ? ' · ' + p.y : ''}${p.r ? ' · ' + esc(p.r) : ''}</div>
-    ${p.info ? `<div class="meta">${esc(p.info)}</div>` : ''}
-    ${p.d ? `<p>${esc(p.d)}</p>` : '<p style="color:var(--muted)">No description available.</p>'}
+    <div class="meta">${day} · ${fmtT(p.s)}–${fmtT(p.e)} (${dur} min)${p.se ? ' · ' + p.se : ''}</div>
+    ${r ? `<div class="meta"><span class="tag r">★ ${r} / 10</span> TVmaze rating</div>` : ''}</div></div>
+    <div class="acts">
+      ${p.e > Date.now() / 1000 ? `<button class="btn ${reminders[remKey] ? 'on' : ''}" id="remBtn">${reminders[remKey] ? '⏰ Reminder set' : '⏰ Remind me'}</button>` : ''}
+      <button class="btn ${follows.has(p.t) ? 'on' : ''}" id="folBtn">${follows.has(p.t) ? '⭐ Following' : '⭐ Follow show'}</button>
+    </div>
+    ${p.info && p.info !== 'About the series' ? `<div class="meta">${esc(p.info)}</div>` : ''}
+    ${d ? `${!p.d || p.info === 'About the series' ? '<div class="meta" style="font-weight:700">About the series</div>' : ''}<p>${esc(d)}</p>` : '<p style="color:var(--muted)">No description available.</p>'}
     ${p.cast ? `<div class="meta"><b>Cast:</b> ${esc(p.cast)}</div>` : ''}
     ${p.dir ? `<div class="meta"><b>Director:</b> ${esc(p.dir)}</div>` : ''}
     ${p.g ? `<div class="meta">${p.g.map(esc).join(' · ')}</div>` : ''}
@@ -274,41 +385,73 @@ function openSheet(c, p) {
 }
 function closeSheet() { $('#sheet').classList.remove('open'); setTimeout(() => $('#sheetbg').style.display = 'none', 200); }
 
-document.addEventListener('click', async e => {
-  const fav = e.target.closest('[data-fav]');
-  if (fav) { const n = fav.dataset.fav; favs.has(n) ? favs.delete(n) : favs.add(n); saveFavs(); return render(false); }
-  const d = e.target.closest('.day');
-  if (d) { curDay = d.dataset.d; renderDays(); return renderGrid(true); }
-  const p = e.target.closest('.prog[data-c]');
-  if (p) { const list = ($('#grid')._data || {})[p.dataset.c] || []; const start = $('#grid')._start; const vis = list.filter(x => x.e > start && x.s < start + 86400); return vis[p.dataset.i] && openSheet(p.dataset.c, vis[p.dataset.i]); }
-  const mv = e.target.closest('.mv[data-m]');
-  if (mv) { const x = window._movies[+mv.dataset.m]; return x && openSheet(x.c, x.p); }
-  const li = e.target.closest('.li[data-c]');
-  if (li && li.dataset.s) {
-    const s = +li.dataset.s; const day = localDay(s * 1000);
-    const it = ((dayCache[day] || {})[li.dataset.c] || []).find(x => x.s === s);
-    if (it) openSheet(li.dataset.c, it);
+// Calendar file with a 5-minute alert
+function icsFor(c, p) {
+  const f = s => new Date(s * 1000).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const ch = CHANNELS.find(x => x.num === c);
+  const clean = s => String(s || '').replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, ' ');
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//AntennaGuide//EN', 'BEGIN:VEVENT',
+    `UID:${c}-${p.s}@antenna-guide`, `DTSTAMP:${f(Date.now() / 1000)}`, `DTSTART:${f(p.s)}`, `DTEND:${f(p.e)}`,
+    `SUMMARY:${clean(p.t + (p.ep && !/^\(/.test(p.ep) ? ' – ' + p.ep : ''))} (Ch ${c})`,
+    `LOCATION:Channel ${c} ${clean(ch?.net || ch?.name)}`, `DESCRIPTION:${clean((p.d || '').slice(0, 300))}`,
+    'BEGIN:VALARM', 'TRIGGER:-PT5M', 'ACTION:DISPLAY', `DESCRIPTION:${clean(p.t)} starts in 5 minutes on ${c}`, 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+}
+async function setReminder(c, p) {
+  const key = c + '|' + p.s;
+  if (reminders[key]) { delete reminders[key]; saveAll(); toast('Reminder removed (delete it from your calendar too)'); return; }
+  reminders[key] = { c, s: p.s, e: p.e, t: p.t }; saveAll();
+  const file = new File([icsFor(c, p)], `${p.t.replace(/[^\w]+/g, '-').slice(0, 40)}.ics`, { type: 'text/calendar' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: p.t }); }
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); }
+  } catch (e) {}
+  toast('Open the file to add it to your calendar — alert 5 min before');
+  try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
+}
+// While the app is open, also pop a notification 5 minutes before
+setInterval(() => {
+  const nowS = Date.now() / 1000;
+  for (const [k, r] of Object.entries(reminders)) {
+    if (!r.fired && r.s - nowS <= 300 && r.s - nowS > -120) {
+      r.fired = true; saveAll();
+      try { if (Notification.permission === 'granted') new Notification(`${r.t} starts at ${fmtT(r.s)}`, { body: `Channel ${r.c}`, icon: 'icon.svg' }); } catch (e) {}
+      toast(`⏰ ${r.t} starts at ${fmtT(r.s)} on ${r.c}`);
+    }
   }
+}, 30000);
+
+// ---- events ----
+document.addEventListener('click', async e => {
+  const t = e.target;
+  if (t.closest('#remBtn')) { await setReminder(SHEET.c, SHEET.p); openSheet(SHEET.c, SHEET.p); return render(false); }
+  if (t.closest('#folBtn')) { const n = SHEET.p.t; follows.has(n) ? follows.delete(n) : follows.add(n); saveAll(); toast(follows.has(n) ? `Following ${n}` : `Unfollowed ${n}`); openSheet(SHEET.c, SHEET.p); return render(false); }
+  const uf = t.closest('[data-unfollow]'); if (uf) { follows.delete(uf.dataset.unfollow); saveAll(); return render(false); }
+  const tab = t.closest('#tabs button'); if (tab) { view = tab.dataset.v; store.set('tvview2', view); $('#' + view).scrollTop = 0; return render(true); }
+  const fav = t.closest('[data-fav]'); if (fav) { const n = fav.dataset.fav; favs.has(n) ? favs.delete(n) : favs.add(n); saveAll(); return render(false); }
+  const d = t.closest('[data-d]'); if (d) { curDay = d.dataset.d; return render(true); }
+  const f = t.closest('[data-f]'); if (f) { filter = f.dataset.f; return render(false); }
+  if (t.closest('#showAll')) { hidden.clear(); saveAll(); return render(false); }
+  if (t.closest('#hideShop')) { SHOPPING.forEach(n => hidden.add(n)); saveAll(); return render(false); }
+  const p = t.closest('.prog[data-c]'); if (p) { const it = ($('#grid')._vis[p.dataset.c] || [])[p.dataset.i]; return it && openSheet(p.dataset.c, it); }
+  const r = t.closest('[data-r]'); if (r) { const x = ROWS[+r.dataset.r]; return x && openSheet(x.c, x.p); }
+});
+document.addEventListener('change', e => {
+  const h = e.target.dataset.hide;
+  if (h) { e.target.checked ? hidden.delete(h) : hidden.add(h); saveAll(); }
+  if (e.target.id === 'hp') { hidePaid = e.target.checked; saveAll(); }
 });
 $('#sheetbg').onclick = closeSheet;
-$('#movBtn').onclick = () => { view = view === 'movies' ? 'grid' : 'movies'; $('#movies').scrollTop = 0; render(true); };
-$('#viewBtn').onclick = () => { view = view === 'list' ? 'grid' : 'list'; try { localStorage.setItem('tvview', view); } catch (e) {} render(true); };
-$('#nowBtn').onclick = () => { curDay = localDay(Date.now()); renderDays(); if (view !== 'grid') { view = 'grid'; } render(true); };
+$('#nowBtn').onclick = () => { curDay = localDay(Date.now()); view = 'grid'; store.set('tvview2', view); render(true); };
 $('#favBtn').onclick = () => { favOnly = !favOnly; render(false); };
-let qt; $('#q').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { query = e.target.value.trim(); render(false); }, 200); };
+let qt; $('#q').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { query = e.target.value.trim(); render(false); }, 220); };
 
 (async () => {
-  try { CHANNELS = await getJSON('channels.json'); } catch (e) { CHANNELS = []; }
-  try { INDEX = await getJSON('data/index.json'); } catch (e) { INDEX = null; }
-  renderDays();
+  try { CHANNELS = await getJSON('channels.json'); } catch (e) {}
+  try { INDEX = await getJSON('data/index.json'); } catch (e) {}
+  try { SHOWS = await getJSON('data/shows.json'); } catch (e) {}
   await render(true);
-  if (INDEX?.updated) {
-    const ago = Math.round((Date.now() / 1000 - INDEX.updated) / 3600);
-    $('#foot').textContent = `Listings updated ${new Date(INDEX.updated * 1000).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: TZ })}${ago > 12 ? ' — may be out of date' : ''} · tap a channel # to ★ it`;
-  } else {
-    $('#foot').textContent = 'No listings yet — the first update runs automatically within a few minutes.';
-  }
-  setInterval(() => render(false), 60000);
+  setInterval(() => { if (view !== 'settings' && !$('#sheet').classList.contains('open')) render(false); }, 60000);
 })();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
