@@ -60,6 +60,8 @@
   .li .cur .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .bar{height:4px;background:var(--line);border-radius:3px;margin:5px 0 4px;overflow:hidden}
   .bar i{display:block;height:100%;background:var(--accent)}
+  .mv .when{font-size:12px;color:var(--accent);font-weight:700;margin-bottom:2px}
+  .tag.on{background:var(--now);color:#fff}
   .li .nx{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* Sheet */
   #sheetbg{position:fixed;inset:0;background:#0009;display:none;z-index:20}
@@ -77,6 +79,7 @@
   <div class="top">
     <h1>📡 Antenna Guide<small id="sub">Warren, MI · over-the-air</small></h1>
     <button class="btn" id="favBtn" title="Show favorites only">★</button>
+    <button class="btn" id="movBtn" title="Upcoming movies">🎬</button>
     <button class="btn" id="viewBtn">On Now</button>
     <button class="btn" id="nowBtn">Now</button>
   </div>
@@ -86,6 +89,7 @@
 <main>
   <div id="grid"></div>
   <div id="list"></div>
+  <div id="movies" style="position:absolute;inset:0;overflow:auto;display:none;padding-bottom:30px"></div>
 </main>
 <footer id="foot">Loading…</footer>
 <div id="sheetbg"></div>
@@ -209,13 +213,45 @@ async function renderList() {
   }).join('') || `<div class="empty" style="position:static;padding:40px">${favOnly ? 'No favorites yet — tap a channel number to star it.' : 'Nothing matches.'}</div>`;
 }
 
+async function renderMovies() {
+  const nowS = Date.now() / 1000, today = localDay(Date.now());
+  const days = (INDEX?.days || []).filter(d => d >= today);
+  const all = [];
+  for (const d of days) {
+    const data = await loadDay(d);
+    for (const c of CHANNELS) {
+      if (favOnly && !favs.has(c.num)) continue;
+      for (const p of data[c.num] || []) if ((p.g || []).includes('Movie') && p.e > nowS) all.push({ c: c.num, p });
+    }
+    if (all.length > 400) break;
+  }
+  const q = query.toLowerCase();
+  const seen = new Set();
+  const list = all.filter(x => !q || x.p.t.toLowerCase().includes(q)).sort((a, b) => a.p.s - b.p.s)
+    .filter(x => { const k = x.c + x.p.s; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 50);
+  window._movies = list;
+  $('#movies').innerHTML = `<div style="padding:10px 12px 4px;font-size:13px;color:var(--muted)">Next ${list.length} movies${favOnly ? ' on your ★ channels' : ''}</div>` + list.map((x, i) => {
+    const ch = CHANNELS.find(c => c.num === x.c), p = x.p;
+    const on = nowS >= p.s;
+    const yr = (p.ep || '').replace(/[()]/g, '');
+    const dayLbl = localDay(p.s * 1000) === today ? 'Today' : new Date(p.s * 1000).toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', timeZone: TZ });
+    return `<div class="li mv" data-m="${i}">
+      <div class="ch2"><b>${x.c}</b><span>${esc(ch?.net || ch?.name || '')}</span></div>
+      <div class="cur"><div class="when">${on ? '<span class="tag on">ON NOW</span>' : ''}${dayLbl} · ${fmtT(p.s)}–${fmtT(p.e)}</div>
+      <div class="t">${esc(p.t)}</div>${yr ? `<div class="nx">${esc(yr)}</div>` : ''}
+      ${p.d ? `<div class="nx" style="white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${esc(p.d)}</div>` : ''}</div></div>`;
+  }).join('') || '<div class="empty" style="position:static;padding:40px">No upcoming movies found.</div>';
+}
+
 function render(scroll) {
   $('#grid').style.display = view === 'grid' ? 'block' : 'none';
   $('#list').style.display = view === 'list' ? 'block' : 'none';
+  $('#movies').style.display = view === 'movies' ? 'block' : 'none';
+  $('#movBtn').classList.toggle('on', view === 'movies');
   $('#days').style.display = view === 'grid' ? 'flex' : 'none';
-  $('#viewBtn').textContent = view === 'grid' ? 'On Now' : 'Grid';
+  $('#viewBtn').textContent = view === 'list' ? 'Grid' : 'On Now';
   $('#favBtn').classList.toggle('on', favOnly);
-  return view === 'grid' ? renderGrid(scroll) : renderList();
+  return view === 'grid' ? renderGrid(scroll) : view === 'movies' ? renderMovies() : renderList();
 }
 
 function openSheet(c, p) {
@@ -245,6 +281,8 @@ document.addEventListener('click', async e => {
   if (d) { curDay = d.dataset.d; renderDays(); return renderGrid(true); }
   const p = e.target.closest('.prog[data-c]');
   if (p) { const list = ($('#grid')._data || {})[p.dataset.c] || []; const start = $('#grid')._start; const vis = list.filter(x => x.e > start && x.s < start + 86400); return vis[p.dataset.i] && openSheet(p.dataset.c, vis[p.dataset.i]); }
+  const mv = e.target.closest('.mv[data-m]');
+  if (mv) { const x = window._movies[+mv.dataset.m]; return x && openSheet(x.c, x.p); }
   const li = e.target.closest('.li[data-c]');
   if (li && li.dataset.s) {
     const s = +li.dataset.s; const day = localDay(s * 1000);
@@ -253,7 +291,8 @@ document.addEventListener('click', async e => {
   }
 });
 $('#sheetbg').onclick = closeSheet;
-$('#viewBtn').onclick = () => { view = view === 'grid' ? 'list' : 'grid'; try { localStorage.setItem('tvview', view); } catch (e) {} render(true); };
+$('#movBtn').onclick = () => { view = view === 'movies' ? 'grid' : 'movies'; $('#movies').scrollTop = 0; render(true); };
+$('#viewBtn').onclick = () => { view = view === 'list' ? 'grid' : 'list'; try { localStorage.setItem('tvview', view); } catch (e) {} render(true); };
 $('#nowBtn').onclick = () => { curDay = localDay(Date.now()); renderDays(); if (view !== 'grid') { view = 'grid'; } render(true); };
 $('#favBtn').onclick = () => { favOnly = !favOnly; render(false); };
 let qt; $('#q').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { query = e.target.value.trim(); render(false); }, 200); };
