@@ -130,7 +130,7 @@ async function tvmazeShow(title) {
     try {
       const r = await fetch(`https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(title)}&embed=episodes`);
       if (r.status === 429) { await new Promise(r => setTimeout(r, 3000)); continue; }
-      if (r.ok) { const j = await r.json(); showCache[key] = (j._embedded?.episodes || []).map(e => ({ n: (e.name || '').toLowerCase().replace(/[^a-z0-9]/g, ''), s: e.season, e: e.number, d: e.summary })); }
+      if (r.ok) { const j = await r.json(); const eps = (j._embedded?.episodes || []).map(e => ({ n: (e.name || '').toLowerCase().replace(/[^a-z0-9]/g, ''), s: e.season, e: e.number, d: e.summary })); eps.about = j.summary; showCache[key] = eps; }
       break;
     } catch (e) {}
   }
@@ -146,13 +146,41 @@ for (const id of mazeNeed) {
   const eps = await tvmazeShow(ev.t);
   const want = ev.ep.toLowerCase().replace(/[^a-z0-9]/g, '');
   const hit = eps && eps.find(e => e.n === want && e.d);
-  cache[id] = { ...(cache[id] || {}), mz: 1, ...(hit ? { d: decode(hit.d), se: `S${hit.s} E${hit.e}`, src: 'TVmaze' } : {}) };
+  const about = !hit && eps && eps.about ? { d: decode(eps.about), info: 'About the series', src: 'TVmaze' } : {};
+  cache[id] = { ...(cache[id] || {}), mz: 1, ...(hit ? { d: decode(hit.d), se: `S${hit.s} E${hit.e}`, src: 'TVmaze' } : about) };
   if (hit) maze++;
 }
 console.log(`TVmaze: checked ${Object.keys(showCache).length} shows, filled ${maze} episode synopses.`);
 
+// 1b) Wikipedia: plot summaries for movies still without one
+const WP_BUDGET = Date.now() + 5 * 60000;
+const WPH = { 'User-Agent': 'AntennaGuide/1.0 (github.com/mwillard0927-ctrl/tv-guide)' };
+let wp = 0;
+const movieNeed = ids.filter(id => (evById[id].g || []).includes('Movie') && !(cache[id] && (cache[id].d || cache[id].wp))).sort((a, b) => soon(a) - soon(b));
+for (const id of movieNeed) {
+  if (Date.now() > WP_BUDGET) break;
+  const ev = evById[id];
+  const year = ((ev.ep || '').match(/\b(19|20)\d{2}\b/) || [])[0] || '';
+  let hit = null;
+  try {
+    const q = `${ev.t} ${year} film`;
+    const sr = await (await fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=${encodeURIComponent(q)}`, { headers: WPH })).json();
+    const norm = t => t.toLowerCase().replace(/\s*\(.*?\)\s*/g, '').replace(/[^a-z0-9]/g, '');
+    for (const r of sr.query?.search || []) {
+      if (norm(r.title) !== norm(ev.t)) continue;
+      const sum = await (await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(r.title.replace(/ /g, '_'))}`, { headers: WPH })).json();
+      const ex = sum.extract || '';
+      if (/film|movie/i.test(ex) && (!year || ex.includes(year) || r.title.includes(year))) { hit = ex.length > 700 ? ex.slice(0, 700).replace(/\s+\S*$/, '') + '…' : ex; break; }
+    }
+  } catch (e) {}
+  cache[id] = { ...(cache[id] || {}), wp: 1, ...(hit ? { d: hit, src: 'Wikipedia' } : {}) };
+  if (hit) wp++;
+  await new Promise(r => setTimeout(r, 150));
+}
+console.log(`Wikipedia filled ${wp} of ${movieNeed.length} movies needing a synopsis.`);
+
 // 2) tvtv program details for anything still without a synopsis (movies, specials, news...)
-const need = ids.filter(id => !(cache[id] && (cache[id].d || cache[id].tv))).sort((a, b) => soon(a) - soon(b));
+const need = ids.filter(id => !(cache[id] && ((cache[id].d && cache[id].info !== 'About the series') || cache[id].tv))).sort((a, b) => soon(a) - soon(b));
 console.log(`Programs: ${ids.length} unique, ${need.length} still need details.`);
 const DETAIL_BUDGET = Date.now() + 12 * 60000; // the rest waits for the next run
 const DB = 12;
@@ -165,7 +193,7 @@ for (let i = 0; i < need.length && Date.now() < DETAIL_BUDGET; i += DB) {
     }
     return [id, null];
   })), batch);
-  for (const [id, html] of res) if (html) { const old = cache[id] || {}; const det = parseDetails(html); cache[id] = { ...det, ...old, d: old.d || det.d, tv: 1 }; }
+  for (const [id, html] of res) if (html) { const old = cache[id] || {}; const det = parseDetails(html); cache[id] = { ...det, ...old, d: old.info === 'About the series' ? (det.d || old.d) : (old.d || det.d), info: old.info === 'About the series' && det.d ? det.info : (old.info || det.info), src: old.info === 'About the series' && det.d ? undefined : old.src, tv: 1 }; }
 }
 console.log(`Synopses now cached for ${ids.filter(id => cache[id] && cache[id].d).length} of ${ids.length} programs.`);
 await browser.close();
