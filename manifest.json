@@ -1,1 +1,2 @@
-{"name":"Antenna TV Guide","short_name":"TV Guide","start_url":"./","scope":"./","display":"standalone","background_color":"#0d1320","theme_color":"#0d1320","icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}
+{"name":"Antenna TV Guide","short_name":"TV Guide","start_url":"./","scope":"./","display":"standalone","background_color":"#0d1320","theme_color":"#0d1320","icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}],
+"shortcuts":[{"name":"Up Next","short_name":"Up Next","url":"./?view=upnext","icons":[{"src":"icon.svg","sizes":"any"}]},{"name":"Tonight","url":"./?view=tonight"},{"name":"On Now","url":"./?view=list"}]}

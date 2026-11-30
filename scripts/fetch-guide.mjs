@@ -35,6 +35,7 @@ export function parse(html) {
       s: time / 1000, e: time / 1000 + run * 60, t: title || 'TBA',
       ep: sub ? decode(sub[1]) || undefined : undefined,
       n: q.includes('New') || undefined, live: q.includes('Live') || undefined,
+      pr: q.some(x => /premiere/i.test(x)) || undefined, fi: q.some(x => /finale/i.test(x)) || undefined,
       g: type ? [TYPES[type]] : undefined, id: get('id')
     });
   }
