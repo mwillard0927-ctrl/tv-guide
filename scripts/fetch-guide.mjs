@@ -161,20 +161,29 @@ for (const id of movieNeed) {
   if (Date.now() > WP_BUDGET) break;
   const ev = evById[id];
   const year = ((ev.ep || '').match(/\b(19|20)\d{2}\b/) || [])[0] || '';
-  let hit = null;
+  let hit = null, limited = false;
   try {
-    const q = `${ev.t} ${year} film`;
-    const wget = async u => { for (let k = 0; k < 4; k++) { const r = await fetch(u, { headers: WPH }); if (r.ok) return r.json(); if (wpErr++ < 5) console.warn(`Wikipedia ${r.status} for ${u}`); await new Promise(z => setTimeout(z, 2000 * (k + 1))); } return {}; };
-    const sr = await wget(`https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=${encodeURIComponent(q)}`);
-    const norm = t => t.toLowerCase().replace(/\s*\(.*?\)\s*/g, '').replace(/[^a-z0-9]/g, '');
-    for (const r of sr.query?.search || []) {
-      if (norm(r.title) !== norm(ev.t)) continue;
-      const sum = await wget(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(r.title.replace(/ /g, '_'))}`);
-      const ex = sum.extract || '';
-      if (/film|movie/i.test(ex) && (!year || ex.includes(year) || r.title.includes(year))) { hit = ex.length > 700 ? ex.slice(0, 700).replace(/\s+\S*$/, '') + '…' : ex; break; }
+    const wget = async u => { for (let k = 0; k < 3; k++) { const r = await fetch(u, { headers: WPH }); if (r.ok) return r.json(); if (r.status === 404) return {}; limited = true; if (wpErr++ < 5) console.warn(`Wikipedia ${r.status} for ${u}`); await new Promise(z => setTimeout(z, 3000 * (k + 1))); } return {}; };
+    const ok = ex => ex && /film|movie/i.test(ex) && (!year || ex.includes(year));
+    const trim = ex => ex.length > 700 ? ex.slice(0, 700).replace(/\s+\S*$/, '') + '…' : ex;
+    // Direct page guesses first (REST API is far less rate-limited than search)
+    for (const title of [`${ev.t} (${year} film)`, `${ev.t} (film)`, ev.t]) {
+      if (!year && title.includes('( film)')) continue;
+      const sum = await wget(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`);
+      if (sum.type === 'standard' && ok(sum.extract)) { hit = trim(sum.extract); break; }
+    }
+    if (!hit) {
+      const q = `${ev.t} ${year} film`;
+      const sr = await wget(`https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=${encodeURIComponent(q)}`);
+      const norm = t => t.toLowerCase().replace(/\s*\(.*?\)\s*/g, '').replace(/[^a-z0-9]/g, '');
+      for (const r of sr.query?.search || []) {
+        if (norm(r.title) !== norm(ev.t)) continue;
+        const sum = await wget(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(r.title.replace(/ /g, '_'))}`);
+        if (ok(sum.extract)) { hit = trim(sum.extract); break; }
+      }
     }
   } catch (e) { if (wpErr++ < 5) console.warn('Wikipedia error', e.message); }
-  cache[id] = { ...(cache[id] || {}), wp2: 1, ...(hit ? { d: hit, src: 'Wikipedia' } : {}) };
+  cache[id] = { ...(cache[id] || {}), ...(limited && !hit ? {} : { wp2: 1 }), ...(hit ? { d: hit, src: 'Wikipedia' } : {}) };
   if (hit) wp++;
   await new Promise(r => setTimeout(r, 300));
 }
