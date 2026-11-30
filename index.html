@@ -146,6 +146,7 @@
   <div class="pane" id="mine"></div>
   <div class="pane" id="upnext"></div>
   <div class="pane" id="surf"></div>
+  <div class="pane" id="nature"></div>
   <div class="pane" id="settings"></div>
 </main>
 <nav id="tabs">
@@ -229,8 +230,15 @@ const isMovie = p => (p.g || []).includes('Movie');
 const isSports = p => /sport|football|basketball|hockey|baseball|soccer|golf|wrestling|boxing|racing/i.test(G(p));
 const isNews = p => /news/i.test(G(p)) || /\bnews\b/i.test(p.t);
 const isKids = (p, c) => c === '56-2' || /children|animated|animation|kids/i.test(G(p)) || (/family/i.test(G(p)) && !/horror|thriller|crime/i.test(G(p)));
-const NATURE_RE = /\b(nature|wildlife|animals?|documentar\w*|science|outdoors?|environment\w*|oceans?|marine|wild|wilderness|safari|planet|earth|national parks?|birds?|nova|natural|zoo|forests?|jungle|reefs?|sharks?|whales?|volcano\w*|gardens?|gardening|fishing|expedition|exploration|wild kratts|animal planet)\b/i;
-const isNature = p => !/western|sitcom|crime|horror/i.test(G(p)) && (NATURE_RE.test(G(p)) || NATURE_RE.test(p.t));
+const NATURE_STRONG = /\b(nature|wildlife|wild kingdom|animals?|zoos?|aquariums?|safari|nova|natural history|science|gardens?|gardening|fishing|outdoors?|creatures?|wild kratts|nature cat|dinosaurs?|earth|oceans?|sea life|marine life|rainforest|jungle|national parks?|veterinar\w*|vets?|pets?|wilderness|into the wild|evolution|planet earth|bird ?watching|dog tales|lucky dog|dog show|dog challenge|corwin|xploration|wild harvest|hope in the wild|shark solutions|southern wild)\b/i;
+const NATURE_WEAK = /\b(wild|dogs?|puppies|cats?|kittens|horses?|bears?|lions?|tigers?|sharks?|whales?|dolphins?|monkeys?|apes|gorillas?|elephants?|penguins?|wolves|wolf|eagles?|birds?|snakes?|reptiles?|insects?|bugs?|deer|fish|arctic|antarctic|desert|reefs?|forests?|volcano\w*)\b/i;
+const NATURE_GENRE = /documentar|nature|animal|wildlife|educational|science|outdoor|environment|travel|gardening|fishing|hunting/i;
+const NATURE_BLOCK = /card sharks|shark tank|wild,? wild west|gameday|presale|relief|prostate|blood pressure|health|pink floyd|floyd|bugs bunny|daniel tiger|top cat|peg \+ cat|hair bear|monkey business|iron horse|snakes on a plane|animal control|2 stupid dogs|marine boy|captain planet|yogi bear|curious george/i;
+const isNature = p => {
+  if (NATURE_BLOCK.test(p.t) || isSports(p) || isPaid(p) || /western|sitcom|crime|horror|news|talk|soap|game show|shopping|consumer/i.test(G(p))) return false;
+  if (NATURE_STRONG.test(p.t) || NATURE_GENRE.test(G(p)) && NATURE_STRONG.test(G(p))) return true;
+  return NATURE_GENRE.test(G(p)) && (NATURE_WEAK.test(p.t) || NATURE_STRONG.test(p.d || '') || NATURE_WEAK.test(p.d || ''));
+};
 const isPaid = p => /paid program|infomercial/i.test(p.t);
 const HOLIDAY_RE = /\b(christmas|xmas|holidays?|santa|hanukkah|chanukah|kwanzaa|grinch|rudolph|frosty|noel|yule\w*|nutcracker|mistletoe|sleigh|elf|elves|snowman|new year'?s|thanksgiving|jingle|carols?|merry|scrooge|north pole|reindeer|gingerbread|nativity)\b/i;
 const isHoliday = p => HOLIDAY_RE.test(p.t) || HOLIDAY_RE.test(p.ep || '') || /holiday/i.test(G(p));
@@ -273,17 +281,17 @@ function visibleChannels(ignoreQuery) {
 const matchesQuery = p => !query || (p.t + ' ' + (p.ep || '')).toLowerCase().includes(query.toLowerCase());
 
 // ---- header ----
-const FILTERS = [['all', 'All'], ['movies', '🎬 Movies'], ['sports', '🏈 Sports'], ['nature', '🌿 Nature'], ['news', '📰 News'], ['kids', '🧸 Kids'], ['new', '✨ New']];
+const FILTERS = [['all', 'All'], ['movies', '🎬 Movies'], ['sports', '🏈 Sports'], ['news', '📰 News'], ['kids', '🧸 Kids'], ['new', '✨ New']];
 function renderHeader() {
   const days = upcomingDays();
   if (!curDay || !days.includes(curDay)) curDay = days[0];
   $('#days').innerHTML = days.map(d => `<button class="chip ${d === curDay ? 'on' : ''}" data-d="${d}">${dayLabel(dayStart(d) + 43200)}</button>`).join('');
-  $('#filters').innerHTML = FILTERS.map(([k, l]) => `<button class="chip f ${k === filter ? 'on' : ''}" data-f="${k}">${l}</button>`).join('');
+  $('#filters').innerHTML = FILTERS.slice(0, 3).map(([k, l]) => `<button class="chip f ${k === filter ? 'on' : ''}" data-f="${k}">${l}</button>`).join('') + `<button class="chip" data-go="nature" style="border-color:#3fbf7a;color:#7fe0a8">🌿 Nature page</button>` + FILTERS.slice(3).map(([k, l]) => `<button class="chip f ${k === filter ? 'on' : ''}" data-f="${k}">${l}</button>`).join('');
   $('#days').style.display = view === 'grid' ? 'flex' : 'none';
   $('#filters').style.display = (view === 'grid' || view === 'list') ? 'flex' : 'none';
   $('#q').style.display = ['settings', 'upnext', 'surf'].includes(view) ? 'none' : 'block';
   $('#favBtn').classList.toggle('on', favOnly);
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === view || (view === 'surf' && b.dataset.v === 'list')));
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === view || (view === 'surf' && b.dataset.v === 'list') || (view === 'nature' && b.dataset.v === 'discover')));
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('show', p.id === view));
   const sd = document.querySelector('#days .on'); if (sd && view === 'grid') sd.scrollIntoView({ inline: 'nearest', block: 'nearest' });
 }
@@ -430,7 +438,7 @@ const DISC = [
   ['foryou', '💡 For You', 'Picked from what you like'],
   ['movies', '🎬 Movies', 'Next 50 movies'],
   ['movienight', '🍿 Movie night', 'Pick a movie in 3 taps'],
-  ['nature', '🌿 Nature', 'Wildlife, science & documentaries'],
+  ['nature', '🌿 Nature & animals', 'Opens the Nature page'],
   ['sports', '🏈 Local sports', 'Lions, Pistons, Wings, Tigers, UM, MSU'],
   ['holiday', '🎄 Holiday', 'Christmas movies & specials'],
   ['kids', '🧸 Kids corner', 'Kid-friendly shows'],
@@ -444,8 +452,7 @@ async function renderDiscover() {
     const list = ups.filter(x => isMovie(x.p)).slice(0, 50);
     html += `<div class="sec">Next ${list.length} movies</div>` + (list.map(x => row(x.c, x.p)).join('') || '<div class="empty">No upcoming movies.</div>');
   } else if (disc === 'nature') {
-    const list = ups.filter(x => isNature(x.p)).slice(0, 120);
-    html += `<div class="sec">🌿 Nature, science & documentaries · ${list.length}</div>` + group(list);
+    view = 'nature'; return render(true);
   } else if (disc === 'sports') {
     const local = ups.filter(x => isLocalSports(x.p));
     const other = ups.filter(x => isSports(x.p) && x.p.live && !isLocalSports(x.p)).slice(0, 30);
@@ -693,9 +700,35 @@ async function showTrivia() {
     (link ? `<div class="nx" style="margin-top:6px"><a href="${esc(link)}" target="_blank" rel="noopener" style="color:var(--accent)">Read more on Wikipedia</a></div>` : '');
 }
 
+// ---- Nature page ----
+let natMode = store.get('tvnatmode', 'day'); // day | channel | type
+async function renderNature() {
+  ROWS = [];
+  const list = (await allUpcoming()).filter(x => isNature(x.p) && matchesQuery(x.p));
+  const movies = list.filter(x => isMovie(x.p)).length;
+  let html = `<div style="padding:14px 12px 4px"><div style="font-size:22px;font-weight:800">🌿 Nature & Animals</div>
+    <div class="nx" style="white-space:normal;margin-top:3px">${list.length} upcoming airings this week · ${movies} movies · ${new Set(list.map(x => x.c)).size} channels</div></div>
+    <div class="row-scroll" style="padding:4px 12px 2px">${[['day', '📅 By day'], ['channel', '📺 By channel'], ['type', '🎬 Shows / Movies']].map(([k, l]) => `<button class="chip f ${k === natMode ? 'on' : ''}" data-nat="${k}">${l}</button>`).join('')}</div>`;
+  if (!list.length) { $('#nature').innerHTML = html + '<div class="empty">No nature or animal programs found this week.</div>'; return; }
+  const sect = (title, items) => `<div class="sec" style="padding-top:12px">${esc(title)} · ${items.length}</div>` + items.map(x => row(x.c, x.p)).join('');
+  if (natMode === 'channel') {
+    for (const c of CHANNELS) { const items = list.filter(x => x.c === c.num); if (items.length) html += sect(`${c.num} ${c.net || c.name}`, items); }
+  } else if (natMode === 'type') {
+    const mv = list.filter(x => isMovie(x.p)), sh = list.filter(x => !isMovie(x.p));
+    if (mv.length) html += sect('🎬 Movies', mv);
+    const byShow = new Map(); for (const x of sh) { if (!byShow.has(x.p.t)) byShow.set(x.p.t, []); byShow.get(x.p.t).push(x); }
+    html += `<div class="sec" style="padding-top:12px">📺 Shows · ${byShow.size}</div>`;
+    for (const [t, items] of [...byShow].sort((a, b) => a[0].localeCompare(b[0]))) html += `<div style="padding:8px 12px 0;font-weight:800">${esc(t)} <span class="nx">· ${items.length} airing${items.length > 1 ? 's' : ''}</span></div>` + items.map(x => row(x.c, x.p)).join('');
+  } else {
+    const days = new Map(); for (const x of list) { const d = longDay(x.p.s); if (!days.has(d)) days.set(d, []); days.get(d).push(x); }
+    for (const [d, items] of days) html += sect(d, items);
+  }
+  $('#nature').innerHTML = html;
+}
+
 function render(scroll) {
   renderHeader();
-  return ({ grid: () => renderGrid(scroll), list: renderList, tonight: renderTonight, discover: renderDiscover, mine: renderMine, upnext: renderUpNext, surf: renderSurf, settings: renderSettings })[view]();
+  return ({ grid: () => renderGrid(scroll), list: renderList, tonight: renderTonight, discover: renderDiscover, mine: renderMine, upnext: renderUpNext, surf: renderSurf, nature: renderNature, settings: renderSettings })[view]();
 }
 
 // ---- Details sheet ----
@@ -803,6 +836,8 @@ document.addEventListener('click', async e => {
   if (t.closest('#watBtn')) { const k = wkey(S.p); watched.has(k) ? watched.delete(k) : watched.add(k); saveAll(); openSheet(S.c, S.p); return render(false); }
   if (t.closest('#shrBtn')) return shareShow(S.c, S.p);
   if (t.closest('#trivBtn')) return showTrivia();
+  const go = t.closest('[data-go]'); if (go) { view = go.dataset.go; $('#' + view).scrollTop = 0; return render(true); }
+  const nm = t.closest('[data-nat]'); if (nm) { natMode = nm.dataset.nat; store.set('tvnatmode', natMode); return render(false); }
   if (t.closest('#surfBtn')) { view = 'surf'; return render(true); }
   if (t.closest('#surfPrev')) { surfI--; return renderSurf(); }
   if (t.closest('#surfNext')) { surfI++; return renderSurf(); }
