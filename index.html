@@ -113,6 +113,16 @@
   .acts{display:flex;gap:8px;margin:12px 0 6px;flex-wrap:wrap}
   .grab{width:40px;height:5px;background:var(--line);border-radius:3px;margin:0 auto 12px}
   #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:9px 14px;border-radius:10px;font-size:13px;font-weight:600;z-index:30;display:none;max-width:90vw;text-align:center}
+  .surf{padding:14px 16px;text-align:center}
+  .surf .chn{font-size:34px;font-weight:900;letter-spacing:.5px}
+  .surf .net{color:var(--muted);font-weight:600;margin-bottom:10px}
+  .surf img{width:170px;height:240px;object-fit:cover;border-radius:12px;background:var(--cell);margin:4px auto 10px;display:block}
+  .surf .ti{font-size:22px;font-weight:800;margin:4px 0}
+  .surf p{text-align:left;line-height:1.45;color:var(--text);margin:8px 0}
+  .surfnav{display:flex;gap:10px;justify-content:center;align-items:center;margin:8px 0 4px}
+  .surfnav button{font-size:30px;width:72px;height:56px;border-radius:14px;background:var(--cell);border:1px solid var(--line);color:var(--text);cursor:pointer}
+  .qs .chip{margin:0 6px 8px 0;display:inline-block}
+  .fact{background:var(--cell);border-radius:10px;padding:9px 11px;margin:6px 0;line-height:1.4;font-size:14px}
   #foot{font-size:11px;color:var(--muted);text-align:center;padding:8px 12px 14px}
 </style>
 </head>
@@ -135,6 +145,7 @@
   <div class="pane" id="discover"></div>
   <div class="pane" id="mine"></div>
   <div class="pane" id="upnext"></div>
+  <div class="pane" id="surf"></div>
   <div class="pane" id="settings"></div>
 </main>
 <nav id="tabs">
@@ -270,9 +281,9 @@ function renderHeader() {
   $('#filters').innerHTML = FILTERS.map(([k, l]) => `<button class="chip f ${k === filter ? 'on' : ''}" data-f="${k}">${l}</button>`).join('');
   $('#days').style.display = view === 'grid' ? 'flex' : 'none';
   $('#filters').style.display = (view === 'grid' || view === 'list') ? 'flex' : 'none';
-  $('#q').style.display = ['settings', 'upnext'].includes(view) ? 'none' : 'block';
+  $('#q').style.display = ['settings', 'upnext', 'surf'].includes(view) ? 'none' : 'block';
   $('#favBtn').classList.toggle('on', favOnly);
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === view || (view === 'surf' && b.dataset.v === 'list')));
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('show', p.id === view));
   const sd = document.querySelector('#days .on'); if (sd && view === 'grid') sd.scrollIntoView({ inline: 'nearest', block: 'nearest' });
 }
@@ -353,7 +364,7 @@ async function renderList() {
     const pct = Math.round((nowS - cur.s) / (cur.e - cur.s) * 100);
     out.push(row(c.num, cur, `<div class="bar"><i style="width:${pct}%"></i></div><div class="nx">${Math.round((cur.e - nowS) / 60)} min left${nx ? ` · Next ${fmtT(nx.s)}: ${esc(nx.t)}` : ''}</div>`));
   }
-  $('#list').innerHTML = out.join('') || `<div class="empty">Nothing matches.</div>`;
+  $('#list').innerHTML = `<div style="padding:10px 12px 2px"><button class="btn on" id="surfBtn">📺 Channel surf</button></div>` + (out.join('') || `<div class="empty">Nothing matches.</div>`);
 }
 
 // ---- Tonight ----
@@ -418,6 +429,7 @@ async function showGood() {
 const DISC = [
   ['foryou', '💡 For You', 'Picked from what you like'],
   ['movies', '🎬 Movies', 'Next 50 movies'],
+  ['movienight', '🍿 Movie night', 'Pick a movie in 3 taps'],
   ['nature', '🌿 Nature', 'Wildlife, science & documentaries'],
   ['sports', '🏈 Local sports', 'Lions, Pistons, Wings, Tigers, UM, MSU'],
   ['holiday', '🎄 Holiday', 'Christmas movies & specials'],
@@ -427,6 +439,7 @@ async function renderDiscover() {
   ROWS = [];
   let html = `<div class="dbtns">${DISC.map(([k, l, s]) => `<button class="dbtn ${k === disc ? 'on' : ''}" data-disc="${k}">${l}<small>${s}</small></button>`).join('')}</div>`;
   const ups = (await allUpcoming()).filter(x => matchesQuery(x.p) && !(hidePaid && isPaid(x.p)));
+  if (disc === 'movienight') { $('#discover').innerHTML = html + movieNightHTML(); return; }
   if (disc === 'movies') {
     const list = ups.filter(x => isMovie(x.p)).slice(0, 50);
     html += `<div class="sec">Next ${list.length} movies</div>` + (list.map(x => row(x.c, x.p)).join('') || '<div class="empty">No upcoming movies.</div>');
@@ -557,9 +570,132 @@ function renderSettings() {
     `<div id="foot">${INDEX?.updated ? 'Listings updated ' + new Date(INDEX.updated * 1000).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: TZ }) : ''}<br>Synopses: tvtv.us, TVmaze, Wikipedia · Ratings &amp; show art: TVmaze</div>`;
 }
 
+// ---- Channel surf ----
+let surfI = store.get('tvsurf', 0);
+async function renderSurf() {
+  const chans = visibleChannels(true); if (!chans.length) { $('#surf').innerHTML = '<div class="empty">No channels.</div>'; return; }
+  surfI = ((surfI % chans.length) + chans.length) % chans.length; store.set('tvsurf', surfI);
+  const c = chans[surfI], nowS = Date.now() / 1000;
+  const list = [...((await loadDay(localDay(Date.now())))[c.num] || []), ...((await loadDay(localDay(Date.now() + 86400000)))[c.num] || [])];
+  const i = list.findIndex(p => nowS >= p.s && nowS < p.e), p = list[i], nx = list.slice(i + 1, i + 3);
+  ROWS = [];
+  let html = `<div class="surf"><div class="surfnav"><button id="surfPrev">‹</button><div><div class="chn">${c.num}</div><div class="net">${esc(c.net || c.name)}${favs.has(c.num) ? ' <span class="fav">★</span>' : ''}</div></div><button id="surfNext">›</button></div>`;
+  if (p) {
+    ROWS.push({ c: c.num, p });
+    const img = poster(p), r = rating(p), pct = Math.round((nowS - p.s) / (p.e - p.s) * 100), d = p.d || showInfo(p)?.about;
+    html += `<div data-r="0" style="cursor:pointer">${img ? `<img src="${esc(img)}" alt="" onerror="this.remove()">` : ''}
+      <div class="ti">${tags(p)}${marks(c.num, p)}${esc(p.t)}</div>${p.ep ? `<div class="nx" style="white-space:normal">${esc(p.ep)}${p.se ? ' · ' + p.se : ''}</div>` : ''}
+      ${r ? `<div style="margin:4px 0"><span class="tag r">★ ${r}</span></div>` : ''}
+      <div class="bar"><i style="width:${pct}%"></i></div><div class="nx">${fmtT(p.s)}–${fmtT(p.e)} · ${Math.round((p.e - nowS) / 60)} min left</div>
+      ${d ? `<p>${esc(d)}</p>` : ''}</div>`;
+    if (nx.length) html += `<div class="sec" style="text-align:left;padding-left:0">Coming up</div>` + nx.map(x => `<div class="nx" style="text-align:left;padding:3px 0">${fmtT(x.s)} · ${esc(x.t)}</div>`).join('');
+  } else html += '<div class="empty">No listing right now.</div>';
+  html += `<div class="nx" style="margin-top:14px">Swipe left/right or tap the arrows · ${surfI + 1} of ${chans.length}</div></div>`;
+  $('#surf').innerHTML = html;
+}
+
+// ---- Movie night picker ----
+let MN = store.get('tvmn', { g: 'any', w: 'tonight', era: 'any' });
+const MN_GENRES = [['any', 'Anything'], ['comedy', '😂 Comedy'], ['drama', '🎭 Drama'], ['action', '💥 Action'], ['thriller', '🔪 Thriller / Crime'], ['horror', '👻 Horror'], ['western', '🤠 Western'], ['romance', '❤️ Romance'], ['family', '👨‍👩‍👧 Family'], ['holiday', '🎄 Holiday'], ['scifi', '🚀 Sci-fi / Fantasy'], ['docu', '🌿 Documentary']];
+const MN_WHEN = [['1h', 'Starting within 1 hour'], ['3h', 'Within 3 hours'], ['tonight', 'Tonight (till 2 AM)'], ['week', 'Any time this week']];
+const MN_ERA = [['any', 'Any era'], ['classic', 'Classic (before 1970)'], ['retro', '1970s–1990s'], ['modern', '2000 & newer']];
+const GENRE_RE = { comedy: /comedy/i, drama: /drama/i, action: /action|adventure/i, thriller: /thriller|crime|mystery|suspense/i, horror: /horror/i, western: /western/i, romance: /romance|romantic/i, family: /family|children|animated|animation/i, holiday: /holiday|christmas/i, scifi: /sci-?fi|science fiction|fantasy/i, docu: /documentary/i };
+const movieYear = p => +(((p.ep || '') + ' ' + (p.info || '')).match(/\b(19|20)\d{2}\b/) || [0])[0];
+function movieNightHTML() {
+  const q = (name, list, cur) => `<div class="sec">${name}</div><div class="qs" style="padding:0 12px">${list.map(([k, l]) => `<button class="chip f ${k === cur ? 'on' : ''}" data-mn="${name[0]}:${k}">${l}</button>`).join('')}</div>`;
+  return q('1. What are you in the mood for?', MN_GENRES, MN.g) + q('2. When do you want to watch?', MN_WHEN, MN.w) + q('3. Old or new?', MN_ERA, MN.era) +
+    `<div style="padding:10px 12px"><button class="btn on" id="mnGo" style="width:100%;padding:12px;font-size:16px">🍿 Pick my movie</button></div><div id="mnOut"></div>`;
+}
+async function pickMovie() {
+  const nowS = Date.now() / 1000, today = dayStart(localDay(Date.now()));
+  const until = { '1h': nowS + 3600, '3h': nowS + 3 * 3600, tonight: Math.max(today + 26 * 3600, nowS + 3600), week: nowS + 8 * 86400 }[MN.w];
+  const ups = (await allUpcoming()).filter(x => isMovie(x.p) && x.p.s >= nowS - 900 && x.p.s <= until);
+  const ok = ups.filter(x => {
+    const p = x.p, y = movieYear(p), text = G(p) + ' ' + (p.ep || '');
+    if (MN.g !== 'any' && !(MN.g === 'holiday' ? isHoliday(p) : GENRE_RE[MN.g].test(text))) return false;
+    if (MN.era === 'classic' && !(y && y < 1970)) return false;
+    if (MN.era === 'retro' && !(y >= 1970 && y < 2000)) return false;
+    if (MN.era === 'modern' && !(y >= 2000)) return false;
+    return !isWatched(p);
+  });
+  const score = x => (x.p.d ? 3 : 0) + (poster(x.p) ? 1 : 0) + (x.p.cast ? 1 : 0) + (favs.has(x.c) ? 1 : 0) - Math.max(0, x.p.s - nowS) / 36000 + (x.p.s >= nowS ? 1 : 0);
+  const seen = new Set(), list = ok.sort((a, b) => score(b) - score(a)).filter(x => !seen.has(x.p.t) && seen.add(x.p.t)).slice(0, 4);
+  ROWS = [];
+  if (!list.length) { $('#mnOut').innerHTML = '<div class="empty" style="padding:16px">No movies match — try “Anything” or a wider time window.</div>'; return; }
+  const top = list[0], img = poster(top.p); ROWS.push(top);
+  $('#mnOut').innerHTML = `<div class="sec">Your movie</div><div class="hero" data-r="0">${img ? `<img src="${esc(img)}" alt="" onerror="this.remove()">` : ''}<div style="min-width:0"><div class="when">${dayLabel(top.p.s)} · ${fmtT(top.p.s)} · ${top.c} ${esc(chName(top.c))}</div>
+    <div style="font-size:19px;font-weight:800">${esc(top.p.t)}</div><div class="nx">${esc((top.p.ep || '').replace(/[()]/g, ''))}</div>${top.p.d ? `<div class="nx clamp" style="margin-top:4px">${esc(top.p.d)}</div>` : ''}</div></div>` +
+    (list.length > 1 ? `<div class="sec">Or try</div>` + list.slice(1).map(x => row(x.c, x.p)).join('') : '');
+  $('#mnOut').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ---- Trivia (Wikipedia + TVmaze, fetched live) ----
+const triviaCache = {};
+async function wikiPage(p) {
+  const y = movieYear(p), movie = isMovie(p);
+  const tries = movie ? [y && `${p.t} (${y} film)`, `${p.t} (film)`, p.t] : [`${p.t} (TV series)`, `${p.t} (American TV series)`, `${p.t} (talk show)`, `${p.t} (game show)`, p.t];
+  for (const t of tries.filter(Boolean)) {
+    try {
+      const r = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(t.replace(/ /g, '_'))}`);
+      if (!r.ok) continue;
+      const j = await r.json();
+      if (j.type !== 'standard') continue;
+      const ex = j.extract || '';
+      if (movie ? (/film|movie/i.test(ex) && (!y || ex.includes(String(y)))) : /series|show|television|program|sitcom|drama|documentary/i.test(ex)) return j.titles.canonical;
+    } catch (e) {}
+  }
+  return null;
+}
+async function loadTrivia(p) {
+  const key = p.t + '|' + movieYear(p);
+  if (triviaCache[key]) return triviaCache[key];
+  const facts = []; let link = '';
+  const page = await wikiPage(p);
+  if (page) {
+    link = 'https://en.wikipedia.org/wiki/' + page;
+    try {
+      const j = await (await fetch(`https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exsectionformat=plain&format=json&origin=*&titles=${encodeURIComponent(page.replace(/_/g, ' '))}`)).json();
+      const text = Object.values(j.query.pages)[0].extract || '';
+      const body = text.split(/\n(?:References|External links|See also|Notes|Further reading)\n/)[0];
+      const sents = body.replace(/\n+/g, ' ').match(/[^.!?]+[.!?]+(?=\s|$)/g) || [];
+      const FACT = /(grossed|box office|budget|million|Academy Award|Oscar|Emmy|Golden Globe|nominated|won |award|filmed|shot (in|on|at)|on location|based on|adapted from|originally|first (choice|cast)|cast as|turned down|improvised|remake|sequel|inspired by|premiered|ran for|seasons|episodes|cancel|spin-?off|highest-rated|record|cult|National Film Registry|AFI)/i;
+      for (const s0 of sents) {
+        const s1 = s0.trim();
+        if (s1.length < 40 || s1.length > 300 || !FACT.test(s1)) continue;
+        if (facts.some(f => f.slice(0, 40) === s1.slice(0, 40))) continue;
+        facts.push(s1);
+        if (facts.length >= 6) break;
+      }
+    } catch (e) {}
+  }
+  if (!isMovie(p)) {
+    try {
+      const r = await fetch(`https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(p.t)}&embed=cast`);
+      if (r.ok) {
+        const s = await r.json();
+        const bits = [];
+        if (s.premiered) bits.push(`First aired ${new Date(s.premiered + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}${s.network ? ' on ' + s.network.name : s.webChannel ? ' on ' + s.webChannel.name : ''}.`);
+        if (s.ended) bits.push(`Ended ${new Date(s.ended + 'T12:00').getFullYear()}${s.status === 'Ended' ? '' : ''}.`); else if (s.status === 'Running') bits.push('Still in production.');
+        const cast = (s._embedded?.cast || []).slice(0, 4).map(c => `${c.person.name} (${c.character.name})`);
+        if (cast.length) bits.push('Stars ' + cast.join(', ') + '.');
+        facts.unshift(...bits);
+      }
+    } catch (e) {}
+  }
+  return triviaCache[key] = { facts, link };
+}
+async function showTrivia() {
+  const box = $('#triviaBox'); if (!box) return;
+  box.innerHTML = '<div class="nx">Looking up fun facts…</div>';
+  const { facts, link } = await loadTrivia(SHEET.p);
+  if (!$('#triviaBox')) return;
+  $('#triviaBox').innerHTML = (facts.length ? facts.map(f => `<div class="fact">💡 ${esc(f)}</div>`).join('') : '<div class="nx">No trivia found for this one.</div>') +
+    (link ? `<div class="nx" style="margin-top:6px"><a href="${esc(link)}" target="_blank" rel="noopener" style="color:var(--accent)">Read more on Wikipedia</a></div>` : '');
+}
+
 function render(scroll) {
   renderHeader();
-  return ({ grid: () => renderGrid(scroll), list: renderList, tonight: renderTonight, discover: renderDiscover, mine: renderMine, upnext: renderUpNext, settings: renderSettings })[view]();
+  return ({ grid: () => renderGrid(scroll), list: renderList, tonight: renderTonight, discover: renderDiscover, mine: renderMine, upnext: renderUpNext, surf: renderSurf, settings: renderSettings })[view]();
 }
 
 // ---- Details sheet ----
@@ -582,7 +718,9 @@ function openSheet(c, p) {
       <button class="btn ${follows.has(p.t) ? 'on' : ''}" id="folBtn">${follows.has(p.t) ? '⭐ Following' : '⭐ Follow show'}</button>
       <button class="btn ${isWatched(p) ? 'on' : ''}" id="watBtn">${isWatched(p) ? '✓ Watched' : '✓ Mark watched'}</button>
       <button class="btn" id="shrBtn">📤 Share</button>
+      <button class="btn" id="trivBtn">🎲 Trivia</button>
     </div>
+    <div id="triviaBox"></div>
     ${p.info && p.info !== 'About the series' ? `<div class="meta">${esc(p.info)}</div>` : ''}
     ${d ? `${!p.d || p.info === 'About the series' ? '<div class="meta" style="font-weight:700">About the series</div>' : ''}<p>${esc(d)}</p>` : '<p style="color:var(--muted)">No description available.</p>'}
     ${p.cast ? `<div class="meta"><b>Cast:</b> ${esc(p.cast)}</div>` : ''}
@@ -664,6 +802,12 @@ document.addEventListener('click', async e => {
   if (t.closest('#folBtn')) { const n = S.p.t; follows.has(n) ? follows.delete(n) : follows.add(n); saveAll(); toast(follows.has(n) ? `Following ${n}` : `Unfollowed ${n}`); openSheet(S.c, S.p); return render(false); }
   if (t.closest('#watBtn')) { const k = wkey(S.p); watched.has(k) ? watched.delete(k) : watched.add(k); saveAll(); openSheet(S.c, S.p); return render(false); }
   if (t.closest('#shrBtn')) return shareShow(S.c, S.p);
+  if (t.closest('#trivBtn')) return showTrivia();
+  if (t.closest('#surfBtn')) { view = 'surf'; return render(true); }
+  if (t.closest('#surfPrev')) { surfI--; return renderSurf(); }
+  if (t.closest('#surfNext')) { surfI++; return renderSurf(); }
+  const mn = t.closest('[data-mn]'); if (mn) { const [q, v] = mn.dataset.mn.split(':'); if (q === '1') MN.g = v; if (q === '2') MN.w = v; if (q === '3') MN.era = v; store.set('tvmn', MN); return render(false); }
+  if (t.closest('#mnGo')) return pickMovie();
   if (t.closest('#shareBtn')) return sharePicks();
   if (t.closest('#upnextBtn')) { view = 'upnext'; return render(true); }
   if (t.closest('#fullApp')) { view = 'grid'; store.set('tvview2', view); return render(true); }
@@ -706,6 +850,10 @@ document.addEventListener('change', e => {
   };
   for (const id of ['#grid', '#days']) { $(id).addEventListener('touchstart', start, { passive: true }); $(id).addEventListener('touchend', end, { passive: true }); }
 })();
+(() => { let x0, y0; const el = $('#surf');
+  el.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  el.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null; if (Math.abs(dx) > 60 && Math.abs(dy) < Math.abs(dx) * 0.6) { surfI += dx < 0 ? 1 : -1; renderSurf(); } }, { passive: true });
+})();
 $('#sheetbg').onclick = closeSheet;
 $('#nowBtn').onclick = () => { curDay = localDay(Date.now()); view = 'grid'; store.set('tvview2', view); render(true); };
 $('#favBtn').onclick = () => { favOnly = !favOnly; render(false); };
@@ -719,7 +867,7 @@ let qt; $('#q').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { query
   try { SHOWS = await getJSON('data/shows.json'); } catch (e) {}
   await render(true);
   checkImport();
-  setInterval(() => { if (view !== 'settings' && !$('#sheet').classList.contains('open')) render(false); }, 60000);
+  setInterval(() => { if (view !== 'settings' && !(view === 'discover' && disc === 'movienight') && !$('#sheet').classList.contains('open')) render(false); }, 60000);
 })();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
