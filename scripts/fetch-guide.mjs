@@ -155,8 +155,8 @@ console.log(`TVmaze: checked ${Object.keys(showCache).length} shows, filled ${ma
 // 1b) Wikipedia: plot summaries for movies still without one
 const WP_BUDGET = Date.now() + 5 * 60000;
 const WPH = { 'User-Agent': 'AntennaGuide/1.0 (github.com/mwillard0927-ctrl/tv-guide)' };
-let wp = 0;
-const movieNeed = ids.filter(id => (evById[id].g || []).includes('Movie') && !(cache[id] && (cache[id].d || cache[id].wp))).sort((a, b) => soon(a) - soon(b));
+let wp = 0, wpErr = 0;
+const movieNeed = ids.filter(id => (evById[id].g || []).includes('Movie') && !(cache[id] && (cache[id].d || cache[id].wp2))).sort((a, b) => soon(a) - soon(b));
 for (const id of movieNeed) {
   if (Date.now() > WP_BUDGET) break;
   const ev = evById[id];
@@ -164,18 +164,19 @@ for (const id of movieNeed) {
   let hit = null;
   try {
     const q = `${ev.t} ${year} film`;
-    const sr = await (await fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=${encodeURIComponent(q)}`, { headers: WPH })).json();
+    const wget = async u => { for (let k = 0; k < 4; k++) { const r = await fetch(u, { headers: WPH }); if (r.ok) return r.json(); if (wpErr++ < 5) console.warn(`Wikipedia ${r.status} for ${u}`); await new Promise(z => setTimeout(z, 2000 * (k + 1))); } return {}; };
+    const sr = await wget(`https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=${encodeURIComponent(q)}`);
     const norm = t => t.toLowerCase().replace(/\s*\(.*?\)\s*/g, '').replace(/[^a-z0-9]/g, '');
     for (const r of sr.query?.search || []) {
       if (norm(r.title) !== norm(ev.t)) continue;
-      const sum = await (await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(r.title.replace(/ /g, '_'))}`, { headers: WPH })).json();
+      const sum = await wget(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(r.title.replace(/ /g, '_'))}`);
       const ex = sum.extract || '';
       if (/film|movie/i.test(ex) && (!year || ex.includes(year) || r.title.includes(year))) { hit = ex.length > 700 ? ex.slice(0, 700).replace(/\s+\S*$/, '') + '…' : ex; break; }
     }
-  } catch (e) {}
-  cache[id] = { ...(cache[id] || {}), wp: 1, ...(hit ? { d: hit, src: 'Wikipedia' } : {}) };
+  } catch (e) { if (wpErr++ < 5) console.warn('Wikipedia error', e.message); }
+  cache[id] = { ...(cache[id] || {}), wp2: 1, ...(hit ? { d: hit, src: 'Wikipedia' } : {}) };
   if (hit) wp++;
-  await new Promise(r => setTimeout(r, 150));
+  await new Promise(r => setTimeout(r, 300));
 }
 console.log(`Wikipedia filled ${wp} of ${movieNeed.length} movies needing a synopsis.`);
 
