@@ -172,7 +172,7 @@ const SHOPPING = ['7-5', '20-4', '38-5', '38-7', '50-6'];
 let CHANNELS = [], INDEX = null, SHOWS = {}, dayCache = {}, curDay = null, favOnly = false, query = '', filter = 'all';
 const params = new URLSearchParams(location.search);
 let view = params.get('view') || store.get('tvview2', 'grid');
-let disc = store.get('tvdisc', 'foryou');
+let disc = store.get('tvdisc', 'foryou'); if (disc === 'nature') disc = 'foryou';
 let favs = new Set(store.get('tvfavs', []));
 let hidden = new Set(store.get('tvhidden', SHOPPING));
 let hidePaid = store.get('tvhidepaid', true);
@@ -452,7 +452,7 @@ async function renderDiscover() {
     const list = ups.filter(x => isMovie(x.p)).slice(0, 50);
     html += `<div class="sec">Next ${list.length} movies</div>` + (list.map(x => row(x.c, x.p)).join('') || '<div class="empty">No upcoming movies.</div>');
   } else if (disc === 'nature') {
-    view = 'nature'; return render(true);
+    disc = 'foryou'; store.set('tvdisc', disc); view = 'nature'; return render(true);
   } else if (disc === 'sports') {
     const local = ups.filter(x => isLocalSports(x.p));
     const other = ups.filter(x => isSports(x.p) && x.p.live && !isLocalSports(x.p)).slice(0, 30);
@@ -849,7 +849,7 @@ document.addEventListener('click', async e => {
   if (t.closest('#clearWatched')) { watched.clear(); saveAll(); return render(false); }
   if (t.closest('#impYes')) { const pk = window._pack; (pk.f || []).forEach(x => follows.add(x)); (pk.r || []).forEach(r => reminders[r.c + '|' + r.s] = { c: r.c, s: r.s, e: r.e, t: r.t }); (pk.p || []).forEach(r => planner[r.c + '|' + r.s] = { c: r.c, s: r.s, e: r.e, t: r.t }); saveAll(); closeSheet(); toast('Added! See them in My Shows'); view = 'mine'; return render(true); }
   if (t.closest('#impNo')) return closeSheet();
-  const dd = t.closest('[data-disc]'); if (dd) { disc = dd.dataset.disc; store.set('tvdisc', disc); return render(false); }
+  const dd = t.closest('[data-disc]'); if (dd) { if (dd.dataset.disc === 'nature') { view = 'nature'; $('#nature').scrollTop = 0; return render(true); } disc = dd.dataset.disc; store.set('tvdisc', disc); return render(false); }
   const uf = t.closest('[data-unfollow]'); if (uf) { follows.delete(uf.dataset.unfollow); saveAll(); return render(false); }
   const tab = t.closest('#tabs button'); if (tab) { view = tab.dataset.v; store.set('tvview2', view); $('#' + view).scrollTop = 0; return render(true); }
   const fav = t.closest('[data-fav]'); if (fav) { const n = fav.dataset.fav; favs.has(n) ? favs.delete(n) : favs.add(n); saveAll(); return render(false); }
