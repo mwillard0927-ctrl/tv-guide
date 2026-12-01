@@ -25,7 +25,8 @@
   body{display:flex;flex-direction:column;overflow:hidden}
   button{font:inherit}
   header{padding:calc(env(safe-area-inset-top) + 10px) 12px 8px;background:var(--panel);border-bottom:1px solid var(--line)}
-  .top{display:flex;align-items:center;gap:8px}
+  .top{display:flex;align-items:center;gap:6px}
+  .top .btn{padding:7px 9px}
   h1{font-size:18px;margin:0;flex:1;letter-spacing:.2px}
   h1 small{display:block;font-size:11px;color:var(--muted);font-weight:500;margin-top:2px}
   .btn{background:var(--cell);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:7px 11px;font-size:13px;font-weight:600;cursor:pointer}
@@ -122,6 +123,7 @@
   .surfnav{display:flex;gap:10px;justify-content:center;align-items:center;margin:8px 0 4px}
   .surfnav button{font-size:30px;width:72px;height:56px;border-radius:14px;background:var(--cell);border:1px solid var(--line);color:var(--text);cursor:pointer}
   .qs .chip{margin:0 6px 8px 0;display:inline-block}
+  .help h3{margin:14px 0 4px;font-size:15px} .help ul{margin:0;padding-left:18px} .help li{margin:3px 0;line-height:1.4;font-size:14px}
   .fact{background:var(--cell);border-radius:10px;padding:9px 11px;margin:6px 0;line-height:1.4;font-size:14px}
   #foot{font-size:11px;color:var(--muted);text-align:center;padding:8px 12px 14px}
 </style>
@@ -130,6 +132,7 @@
 <header>
   <div class="top">
     <h1>📡 Antenna Guide<small>Detroit area · over-the-air</small></h1>
+    <button class="btn" id="helpBtn" title="How to use">❓</button>
     <button class="btn" id="goodBtn" title="Something good on now">✨</button>
     <button class="btn" id="favBtn" title="Favorite channels only">★</button>
     <button class="btn" id="nowBtn">Now</button>
@@ -564,7 +567,7 @@ async function renderUpNext() {
 // ---- Settings ----
 function renderSettings() {
   const chk = (id, on, label) => `<div class="setrow"><label for="${id}">${label}</label><input type="checkbox" id="${id}" ${on ? 'checked' : ''}></div>`;
-  $('#settings').innerHTML = `<div class="sec">Display</div>
+  $('#settings').innerHTML = `<div style="padding:10px 12px 0"><button class="btn" id="helpBtn2">❓ How to use the app</button></div><div class="sec">Display</div>
     ${chk('optNight', opts.night, '🌙 Night mode (dim red)')}
     ${chk('optBig', opts.big, '🔠 Large text')}
     ${chk('optCompact', opts.compact, '▦ Compact guide (see more at once)')}
@@ -726,6 +729,35 @@ async function renderNature() {
   $('#nature').innerHTML = html;
 }
 
+function showHelp() {
+  $('#sheet').innerHTML = `<div class="grab"></div><div class="help"><h2 style="margin:0 0 4px">❓ How to use Antenna Guide</h2>
+  <div class="meta">Listings for your antenna channels, updated every 3 hours.</div>
+  <h3>Top buttons</h3><ul>
+    <li><b>✨</b> — the best show or movie on right now (or starting soon).</li>
+    <li><b>★</b> — show only your favorite channels. Tap a channel number in the Guide to star it.</li>
+    <li><b>Now</b> — jump the Guide back to the current time.</li>
+    <li><b>Search</b> — find any show, movie or channel.</li></ul>
+  <h3>Bottom tabs</h3><ul>
+    <li><b>▦ Guide</b> — the full grid. Tap a date or swipe past the edge to change days. Filter chips highlight Movies, Sports, News, Kids or New; <b>🌿 Nature page</b> opens the nature & animal listings.</li>
+    <li><b>▶ On Now</b> — what's on every channel. <b>📺 Channel surf</b> flips through channels one at a time (swipe or arrows).</li>
+    <li><b>🌙 Tonight</b> — 8–11 PM on the main networks, plus tonight's movies.</li>
+    <li><b>🧭 Discover</b> — For You picks, Next 50 Movies, 🍿 Movie night picker, Nature, Local sports, Holiday, Kids corner.</li>
+    <li><b>⭐ My Shows</b> — your plan, reminders, followed shows, ⚡ Up Next, and 👨‍👩‍👧 Share my picks.</li>
+    <li><b>⚙ Settings</b> — night mode, large text, compact guide, hide channels or paid programming, your name for sharing.</li></ul>
+  <h3>Tap any show for</h3><ul>
+    <li><b>⏰ Remind me</b> — adds it to your phone calendar with a 5-minute alert.</li>
+    <li><b>📋 Add to plan</b> — builds your week; overlaps show in red.</li>
+    <li><b>⭐ Follow show</b> — every airing appears in My Shows.</li>
+    <li><b>✓ Mark watched</b> — puts a green check on it everywhere.</li>
+    <li><b>📤 Share</b> — text the show, time and channel to someone.</li>
+    <li><b>🎲 Trivia</b> — fun facts from Wikipedia and TVmaze.</li></ul>
+  <h3>Tags</h3><ul>
+    <li><span class="tag n">NEW</span><span class="tag l">LIVE</span><span class="tag x">PREMIERE</span><span class="tag x">FINALE</span><span class="tag m">MARATHON</span><span class="tag on">ON NOW</span><span class="tag r">★ 8.1</span> rating · ⏰ reminder · 📋 planned · <span class="seen">✓</span> watched</li></ul>
+  <h3>Tip</h3><ul><li>Long-press the app icon for shortcuts to Up Next, Tonight and On Now.</li></ul>
+  <div class="acts"><button class="btn on" id="helpClose" style="width:100%">Got it</button></div></div>`;
+  openRaw();
+}
+
 function render(scroll) {
   renderHeader();
   return ({ grid: () => renderGrid(scroll), list: renderList, tonight: renderTonight, discover: renderDiscover, mine: renderMine, upnext: renderUpNext, surf: renderSurf, nature: renderNature, settings: renderSettings })[view]();
@@ -836,6 +868,8 @@ document.addEventListener('click', async e => {
   if (t.closest('#watBtn')) { const k = wkey(S.p); watched.has(k) ? watched.delete(k) : watched.add(k); saveAll(); openSheet(S.c, S.p); return render(false); }
   if (t.closest('#shrBtn')) return shareShow(S.c, S.p);
   if (t.closest('#trivBtn')) return showTrivia();
+  if (t.closest('#helpClose')) return closeSheet();
+  if (t.closest('#helpBtn2')) return showHelp();
   const go = t.closest('[data-go]'); if (go) { view = go.dataset.go; $('#' + view).scrollTop = 0; return render(true); }
   const nm = t.closest('[data-nat]'); if (nm) { natMode = nm.dataset.nat; store.set('tvnatmode', natMode); return render(false); }
   if (t.closest('#surfBtn')) { view = 'surf'; return render(true); }
@@ -893,6 +927,7 @@ $('#sheetbg').onclick = closeSheet;
 $('#nowBtn').onclick = () => { curDay = localDay(Date.now()); view = 'grid'; store.set('tvview2', view); render(true); };
 $('#favBtn').onclick = () => { favOnly = !favOnly; render(false); };
 $('#goodBtn').onclick = showGood;
+$('#helpBtn').onclick = showHelp;
 let qt; $('#q').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { query = e.target.value.trim(); render(false); }, 220); };
 
 (async () => {
@@ -902,6 +937,7 @@ let qt; $('#q').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { query
   try { SHOWS = await getJSON('data/shows.json'); } catch (e) {}
   await render(true);
   checkImport();
+  if (!store.get('tvhelpseen', false) && !location.hash) { store.set('tvhelpseen', true); showHelp(); }
   setInterval(() => { if (view !== 'settings' && !(view === 'discover' && disc === 'movienight') && !$('#sheet').classList.contains('open')) render(false); }, 60000);
 })();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
