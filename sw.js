@@ -1,5 +1,5 @@
 // Network-first so listings stay fresh; falls back to cache when offline.
-const C='tvguide-v7';
+const C='tvguide-v8';
 self.addEventListener('install',e=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',e=>{

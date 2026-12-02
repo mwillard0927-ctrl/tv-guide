@@ -124,6 +124,7 @@
   .surfnav button{font-size:30px;width:72px;height:56px;border-radius:14px;background:var(--cell);border:1px solid var(--line);color:var(--text);cursor:pointer}
   .qs .chip{margin:0 6px 8px 0;display:inline-block}
   .help h3{margin:14px 0 4px;font-size:15px} .help ul{margin:0;padding-left:18px} .help li{margin:3px 0;line-height:1.4;font-size:14px}
+  a.chip{text-decoration:none;color:var(--text)}
   .fact{background:var(--cell);border-radius:10px;padding:9px 11px;margin:6px 0;line-height:1.4;font-size:14px}
   #foot{font-size:11px;color:var(--muted);text-align:center;padding:8px 12px 14px}
 </style>
@@ -183,8 +184,10 @@ let follows = new Set(store.get('tvfollows', []));
 let reminders = store.get('tvreminders', {});   // "ch|start" -> {c,s,e,t}
 let planner = store.get('tvplanner', {});       // "ch|start" -> {c,s,e,t}
 let watched = new Set(store.get('tvwatched', [])); // "title|episode"
+let saved = store.get('tvsaved', {}); // key "title|episode" -> snapshot {t,ep,se,d,img,c,s,g,kind:'love'|'later',note,at}
+let savedTab = 'all';
 let opts = store.get('tvopts', { night: false, compact: false, big: false, name: '' });
-const saveAll = () => { store.set('tvfavs', [...favs]); store.set('tvhidden', [...hidden]); store.set('tvhidepaid', hidePaid); store.set('tvfollows', [...follows]); store.set('tvreminders', reminders); store.set('tvplanner', planner); store.set('tvwatched', [...watched]); store.set('tvopts', opts); };
+const saveAll = () => { store.set('tvfavs', [...favs]); store.set('tvhidden', [...hidden]); store.set('tvhidepaid', hidePaid); store.set('tvfollows', [...follows]); store.set('tvreminders', reminders); store.set('tvplanner', planner); store.set('tvwatched', [...watched]); store.set('tvsaved', saved); store.set('tvopts', opts); };
 const applyOpts = () => { document.body.classList.toggle('night', !!opts.night); document.body.classList.toggle('compact', !!opts.compact); document.body.classList.toggle('big', !!opts.big); document.querySelector('meta[name=theme-color]').content = opts.night ? '#140606' : '#0d1320'; };
 const SLOT = () => opts.compact ? 66 : 96, CHW = () => opts.compact ? 70 : 92, ROWH = () => opts.compact ? 42 : 62;
 
@@ -271,7 +274,7 @@ const marathonInfo = (list, i) => { // 3+ back-to-back airings of the same show 
   return b - a + 1 >= 3 ? b - a + 1 : 0;
 };
 const tags = (p, extra = '') => `${p.pr ? '<span class="tag x">PREMIERE</span>' : ''}${p.fi ? '<span class="tag x">FINALE</span>' : ''}${p.n ? '<span class="tag n">NEW</span>' : ''}${p.live ? '<span class="tag l">LIVE</span>' : ''}${extra}`;
-const marks = (c, p) => `${isWatched(p) ? '<span class="seen">✓</span> ' : ''}${reminders[c + '|' + p.s] ? '⏰ ' : ''}${planner[c + '|' + p.s] ? '📋 ' : ''}`;
+const marks = (c, p) => `${saved[wkey(p)] ? (saved[wkey(p)].kind === 'love' ? '❤️ ' : '🔖 ') : ''}${isWatched(p) ? '<span class="seen">✓</span> ' : ''}${reminders[c + '|' + p.s] ? '⏰ ' : ''}${planner[c + '|' + p.s] ? '📋 ' : ''}`;
 
 function visibleChannels(ignoreQuery) {
   const q = query.toLowerCase();
@@ -482,6 +485,7 @@ async function forYou(ups) {
   const liked = [];
   for (const x of ups) if (follows.has(x.p.t)) liked.push(x.p);
   for (const r of [...Object.values(reminders), ...Object.values(planner)]) { const p = ((await loadDay(localDay(r.s * 1000)))[r.c] || []).find(y => y.s === r.s); if (p) liked.push(p); }
+  for (const x of Object.values(saved)) if (x.kind === 'love' && x.g) liked.push(x);
   const wTitles = new Set([...watched].map(k => k.split('|')[0]));
   for (const x of ups) if (wTitles.has(x.p.t)) liked.push(x.p);
   const weights = {};
@@ -513,6 +517,7 @@ async function renderMine() {
   ROWS = [];
   const nowS = Date.now() / 1000;
   let html = `<div class="dbtns"><button class="dbtn" id="upnextBtn">⚡ Up Next<small>Quick view for your home screen</small></button><button class="dbtn" id="shareBtn">👨‍👩‍👧 Share my picks<small>Send follows, reminders & plan</small></button></div>`;
+  html += savedHTML();
   const plan = Object.values(planner).filter(r => r.e > nowS).sort((a, b) => a.s - b.s);
   html += `<div class="sec">📋 This week's plan · ${plan.length}</div>`;
   if (!plan.length) html += '<div class="empty" style="padding:14px">Open any show and tap “Add to plan”.</div>';
@@ -742,13 +747,14 @@ function showHelp() {
     <li><b>▶ On Now</b> — what's on every channel. <b>📺 Channel surf</b> flips through channels one at a time (swipe or arrows).</li>
     <li><b>🌙 Tonight</b> — 8–11 PM on the main networks, plus tonight's movies.</li>
     <li><b>🧭 Discover</b> — For You picks, Next 50 Movies, 🍿 Movie night picker, Nature, Local sports, Holiday, Kids corner.</li>
-    <li><b>⭐ My Shows</b> — your plan, reminders, followed shows, ⚡ Up Next, and 👨‍👩‍👧 Share my picks.</li>
+    <li><b>⭐ My Shows</b> — your Saved ❤️/🔖 list, your plan, reminders, followed shows, ⚡ Up Next, and 👨‍👩‍👧 Share my picks.</li>
     <li><b>⚙ Settings</b> — night mode, large text, compact guide, hide channels or paid programming, your name for sharing.</li></ul>
   <h3>Tap any show for</h3><ul>
     <li><b>⏰ Remind me</b> — adds it to your phone calendar with a 5-minute alert.</li>
     <li><b>📋 Add to plan</b> — builds your week; overlaps show in red.</li>
     <li><b>⭐ Follow show</b> — every airing appears in My Shows.</li>
     <li><b>✓ Mark watched</b> — puts a green check on it everywhere.</li>
+    <li><b>❤️ Loved it / 🔖 Look up later</b> — saves that show or episode (with its plot) to <b>My Shows → Saved</b>, with quick links to Google, IMDb, Wikipedia and where to stream, plus your own notes.</li>
     <li><b>📤 Share</b> — text the show, time and channel to someone.</li>
     <li><b>🎲 Trivia</b> — fun facts from Wikipedia and TVmaze.</li></ul>
   <h3>Tags</h3><ul>
@@ -756,6 +762,37 @@ function showHelp() {
   <h3>Tip</h3><ul><li>Long-press the app icon for shortcuts to Up Next, Tonight and On Now.</li></ul>
   <div class="acts"><button class="btn on" id="helpClose" style="width:100%">Got it</button></div></div>`;
   openRaw();
+}
+
+// ---- Saved (loved / look up later) ----
+function toggleSave(c, p, kind) {
+  const k = wkey(p);
+  if (saved[k] && saved[k].kind === kind) { delete saved[k]; saveAll(); toast('Removed from Saved'); return; }
+  saved[k] = { ...(saved[k] || {}), t: p.t, ep: p.ep, se: p.se, d: p.d || showInfo(p)?.about, img: poster(p), c, s: p.s, e: p.e, g: p.g, kind, at: Date.now() };
+  saveAll(); toast(kind === 'love' ? '❤️ Saved to Loved' : '🔖 Saved to look up later');
+}
+const lookups = x => { const q = encodeURIComponent(x.t + (x.ep && !/^\(/.test(x.ep) ? ' ' + x.ep : (x.ep ? ' ' + x.ep.replace(/[()]/g, '').split(',')[0] : ''))); return `<div class="row-scroll" style="margin-top:6px">
+  <a class="chip" target="_blank" rel="noopener" href="https://www.google.com/search?q=${q}">🔎 Google</a>
+  <a class="chip" target="_blank" rel="noopener" href="https://www.imdb.com/find/?q=${q}">🎬 IMDb</a>
+  <a class="chip" target="_blank" rel="noopener" href="https://en.wikipedia.org/w/index.php?search=${q}">📖 Wikipedia</a>
+  <a class="chip" target="_blank" rel="noopener" href="https://www.justwatch.com/us/search?q=${encodeURIComponent(x.t)}">📺 Where to stream</a></div>`; };
+function savedHTML() {
+  const all = Object.entries(saved).sort((a, b) => b[1].at - a[1].at);
+  const list = all.filter(([, x]) => savedTab === 'all' || x.kind === savedTab);
+  const n = k => all.filter(([, x]) => x.kind === k).length;
+  let html = `<div class="sec">💾 Saved · ${all.length}</div><div class="row-scroll" style="padding:0 12px 6px">${[['all', 'All ' + all.length], ['love', '❤️ Loved ' + n('love')], ['later', '🔖 Look up later ' + n('later')]].map(([k, l]) => `<button class="chip f ${k === savedTab ? 'on' : ''}" data-stab="${k}">${l}</button>`).join('')}</div>`;
+  if (!list.length) return html + '<div class="empty" style="padding:14px">Open any show and tap ❤️ Loved it or 🔖 Look up later.</div>';
+  for (const [k, x] of list) {
+    html += `<div class="li" style="cursor:default">${x.img ? `<img class="poster" loading="lazy" src="${esc(x.img)}" alt="" onerror="this.remove()">` : ''}<div class="cur">
+      <div class="when">${x.kind === 'love' ? '❤️ Loved' : '🔖 Look up later'} · saved ${new Date(x.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}${x.c ? ` · seen on ${x.c} ${esc(chName(x.c))}` : ''}</div>
+      <div class="t" style="white-space:normal">${esc(x.t)}</div>${x.ep ? `<div class="nx" style="white-space:normal">${esc(x.ep.replace(/^\((.*)\)$/, '$1'))}${x.se ? ' · ' + x.se : ''}</div>` : ''}
+      ${x.d ? `<div class="nx clamp">${esc(x.d)}</div>` : ''}
+      ${x.note ? `<div class="nx" style="white-space:normal;color:var(--text)">📝 ${esc(x.note)}</div>` : ''}
+      ${lookups(x)}
+      <div class="row-scroll" style="margin-top:4px"><button class="chip" data-snote="${esc(k)}">📝 ${x.note ? 'Edit note' : 'Add note'}</button><button class="chip" data-sswap="${esc(k)}">${x.kind === 'love' ? '→ 🔖 Look up later' : '→ ❤️ Loved'}</button><button class="chip" data-sdel="${esc(k)}">🗑 Remove</button></div>
+    </div></div>`;
+  }
+  return html;
 }
 
 function render(scroll) {
@@ -782,6 +819,8 @@ function openSheet(c, p) {
       ${future ? `<button class="btn ${planner[key] ? 'on' : ''}" id="planBtn">${planner[key] ? '📋 In plan' : '📋 Add to plan'}</button>` : ''}
       <button class="btn ${follows.has(p.t) ? 'on' : ''}" id="folBtn">${follows.has(p.t) ? '⭐ Following' : '⭐ Follow show'}</button>
       <button class="btn ${isWatched(p) ? 'on' : ''}" id="watBtn">${isWatched(p) ? '✓ Watched' : '✓ Mark watched'}</button>
+      <button class="btn ${saved[wkey(p)]?.kind === 'love' ? 'on' : ''}" id="loveBtn">${saved[wkey(p)]?.kind === 'love' ? '❤️ Loved' : '❤️ Loved it'}</button>
+      <button class="btn ${saved[wkey(p)]?.kind === 'later' ? 'on' : ''}" id="laterBtn">${saved[wkey(p)]?.kind === 'later' ? '🔖 Saved' : '🔖 Look up later'}</button>
       <button class="btn" id="shrBtn">📤 Share</button>
       <button class="btn" id="trivBtn">🎲 Trivia</button>
     </div>
@@ -866,6 +905,12 @@ document.addEventListener('click', async e => {
   if (t.closest('#planBtn')) { const k = S.c + '|' + S.p.s; planner[k] ? delete planner[k] : planner[k] = { c: S.c, s: S.p.s, e: S.p.e, t: S.p.t }; saveAll(); toast(planner[k] ? 'Added to this week\'s plan' : 'Removed from plan'); openSheet(S.c, S.p); return render(false); }
   if (t.closest('#folBtn')) { const n = S.p.t; follows.has(n) ? follows.delete(n) : follows.add(n); saveAll(); toast(follows.has(n) ? `Following ${n}` : `Unfollowed ${n}`); openSheet(S.c, S.p); return render(false); }
   if (t.closest('#watBtn')) { const k = wkey(S.p); watched.has(k) ? watched.delete(k) : watched.add(k); saveAll(); openSheet(S.c, S.p); return render(false); }
+  if (t.closest('#loveBtn')) { toggleSave(S.c, S.p, 'love'); openSheet(S.c, S.p); return render(false); }
+  if (t.closest('#laterBtn')) { toggleSave(S.c, S.p, 'later'); openSheet(S.c, S.p); return render(false); }
+  const st = t.closest('[data-stab]'); if (st) { savedTab = st.dataset.stab; return render(false); }
+  const sn = t.closest('[data-snote]'); if (sn) { const k = sn.dataset.snote; const v = prompt('Note for ' + saved[k].t + ':', saved[k].note || ''); if (v !== null) { saved[k].note = v.trim(); saveAll(); render(false); } return; }
+  const sw = t.closest('[data-sswap]'); if (sw) { const k = sw.dataset.sswap; saved[k].kind = saved[k].kind === 'love' ? 'later' : 'love'; saveAll(); return render(false); }
+  const sd = t.closest('[data-sdel]'); if (sd) { delete saved[sd.dataset.sdel]; saveAll(); toast('Removed'); return render(false); }
   if (t.closest('#shrBtn')) return shareShow(S.c, S.p);
   if (t.closest('#trivBtn')) return showTrivia();
   if (t.closest('#helpClose')) return closeSheet();
